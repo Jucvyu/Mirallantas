@@ -90,7 +90,11 @@ const solicitudHaciaApi = (v) => {
   return {
     items: v.items.map((i) => ({ bandaId: Number(i.bandaId), medida: i.medida, cantidad: Number(i.cantidad) })),
     lugar: enLocal ? 'Local' : 'Cliente',
-    direccion: enLocal ? null : vacioANull(v.direccion),
+    // Dirección por partes (solo si revisamos donde el cliente)
+    municipio: enLocal ? null : vacioANull(v.direccion?.municipio?.trim()),
+    barrio: enLocal ? null : vacioANull(v.direccion?.barrio?.trim()),
+    direccion: enLocal ? null : vacioANull(v.direccion?.direccion?.trim()),
+    direccionDetalle: enLocal ? null : vacioANull(v.direccion?.detalle?.trim()),
     fechaPreferida: v.fechaPreferida,
     notas: vacioANull(v.notas),
   };

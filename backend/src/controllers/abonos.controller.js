@@ -36,13 +36,17 @@ export async function facturas(req, res) {
  * guarda el abono como "Confirmado" (el dinero ya lo recibió el asesor) y
  * descuenta el saldo. Si algo falla no queda ni el abono ni el descuento.
  * La clave de idempotencia evita registrarlo dos veces por un doble envío.
+ *
+ * Se puede pagar con un medio o mixto (efectivo + transferencia): en el
+ * mixto se guarda cuánto entró por cada uno. El comprobante de la
+ * transferencia es opcional para el asesor; si lo adjunta queda guardado.
  */
 export async function registrarEnFactura(req, res) {
   const datos = req.validado.body;
-  exigirMedioAceptado(datos.medioPago);
-  if (datos.medioPago === 'Transferencia' && !datos.comprobante) {
-    throw new HttpError(422, 'Adjunta el comprobante de la transferencia.');
-  }
+  const esMixto = datos.medioPago === 'Mixto';
+  if (!esMixto) exigirMedioAceptado(datos.medioPago);
+  // Hay transferencia (sola o en el mixto): solo entonces se guarda su soporte
+  const conTransferencia = datos.medioPago === 'Transferencia' || (esMixto && datos.montoTransferencia > 0);
   const clave = claveIdempotencia(req);
   let repetido = false;
 
@@ -54,7 +58,7 @@ export async function registrarEnFactura(req, res) {
       repetido = true;
       return existente;
     }
-    if (factura.estado === 'Anulada') throw new HttpError(422, 'La factura está anulada: no recibe abonos.');
+    if (factura.estado === 'Anulada' || factura.anulado_en) throw new HttpError(422, 'La factura está anulada: no recibe abonos.');
     if (!factura.iniciado) throw new HttpError(422, 'El crédito empieza cuando se pague la cuota inicial.');
     if (!factura.activo) throw new HttpError(422, 'El crédito de la factura está inactivo: no recibe abonos por ahora.');
     if (factura.saldo_pendiente <= 0) throw new HttpError(422, 'La factura ya está pagada.');
@@ -66,9 +70,11 @@ export async function registrarEnFactura(req, res) {
       creditoId: factura.credito_id,
       monto: datos.monto,
       medioPago: datos.medioPago,
-      comprobante: datos.medioPago === 'Transferencia' ? datos.comprobante : null,
+      comprobante: conTransferencia ? (datos.comprobante ?? null) : null,
       claveIdempotencia: clave,
       estado: 'Confirmado',
+      montoEfectivo: esMixto ? datos.montoEfectivo : null,
+      montoTransferencia: esMixto ? datos.montoTransferencia : null,
     });
     await creditosModel.descontarSaldo(db, factura.credito_id, datos.monto);
     // La venta a crédito refleja lo confirmado: sube con este abono
@@ -113,13 +119,18 @@ export async function actualizar(req, res) {
       await abonosModel.actualizar(db, abono.id, [['monto', cambios.monto]]);
       abono.monto = cambios.monto;
     }
-    if (cambios.medioPago) await abonosModel.actualizar(db, abono.id, [['metodo_pago', cambios.medioPago]]);
+    if (cambios.medioPago) {
+      // Un abono mixto se corrige registrándolo de nuevo: su desglose no se adivina
+      if (abono.monto_efectivo !== null) throw new HttpError(422, 'Un abono mixto no cambia de medio: recházalo y regístralo de nuevo.');
+      await abonosModel.actualizar(db, abono.id, [['metodo_pago', cambios.medioPago]]);
+    }
 
     // ---- Cambio de estado
     if (cambios.estado && cambios.estado !== abono.estado) {
       validarTransicion('abono', abono.estado, cambios.estado);
       // Confirmar = el dinero llegó: se descuenta del saldo del crédito
       if (cambios.estado === 'Confirmado') {
+        if (abono.anulado_en) throw new HttpError(422, 'La venta de este crédito fue anulada: el abono ya no se confirma.');
         if (abono.monto > abono.saldo_pendiente) {
           throw new HttpError(
             422,
@@ -169,5 +180,5 @@ export async function pdf(req, res) {
   const abono = await abonosModel.buscarPorNumero(req.params.numero);
   if (!abono) throw new HttpError(404, 'El abono no existe.');
   if (abono.estado !== 'Confirmado') throw new HttpError(422, 'El comprobante solo se emite con el abono confirmado.');
-  enviarPdfAbono(res, { empresa: await empresaModel.obtener(), abono });
+  await enviarPdfAbono(res, { empresa: await empresaModel.obtener(), abono });
 }

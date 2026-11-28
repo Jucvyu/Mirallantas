@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DIAS_MAXIMOS_REVISION, LLANTAS_POR_REENCAUCHE } from '../reglas.js';
+import { DIAS_MAXIMOS_REVISION, esDomingo, LLANTAS_POR_REENCAUCHE, MENSAJE_DOMINGO } from '../reglas.js';
 import {
   hoyNegocio,
   idRelacion,
@@ -36,7 +36,9 @@ const fechaRevision = z
   .refine((valor) => diasDesdeHoy(valor) >= 0, { error: 'La fecha de la revisión no puede ser anterior a hoy.' })
   .refine((valor) => diasDesdeHoy(valor) <= DIAS_MAXIMOS_REVISION, {
     error: `La revisión se agenda con máximo ${DIAS_MAXIMOS_REVISION} días de anticipación.`,
-  });
+  })
+  // Los domingos no se atiende: ni el cliente ni el asesor agendan ese día
+  .refine((valor) => !esDomingo(valor), { error: MENSAJE_DOMINGO });
 
 /**
  * Fecha que prefiere el cliente del portal: desde mañana. La revisión se
@@ -108,7 +110,11 @@ const items = z
 const camposSolicitud = {
   items,
   lugar: z.enum(['Local', 'Cliente'], { error: 'Elige dónde revisamos las llantas.' }),
+  // Dirección por partes (solo si revisamos donde el cliente)
+  municipio: textoOpcional(60),
+  barrio: textoOpcional(60),
   direccion: textoOpcional(200),
+  direccionDetalle: textoOpcional(120),
   fechaPreferida: fechaRevision,
   notas: textoOpcional(500),
 };
@@ -126,6 +132,9 @@ const conItems = (datos) => {
 const conDireccion = (datos, ctx) => {
   if (datos.lugar === 'Cliente' && !datos.direccion) {
     ctx.addIssue({ code: 'custom', path: ['direccion'], message: 'Escribe la dirección donde revisamos las llantas.' });
+  }
+  if (datos.lugar === 'Cliente' && !datos.municipio) {
+    ctx.addIssue({ code: 'custom', path: ['municipio'], message: 'Selecciona el municipio donde revisamos las llantas.' });
   }
 };
 

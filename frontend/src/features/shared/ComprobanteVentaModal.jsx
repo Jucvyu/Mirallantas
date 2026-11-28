@@ -192,13 +192,26 @@ export default function ComprobanteVentaModal({
           </div>
         </section>
 
-        {/* ================= Total ================= */}
+        {/* ================= Subtotal (el mismo valor de siempre; igual que en el PDF) ================= */}
         <section className="flex items-center justify-between gap-4 rounded-xl border-2 border-amber-400 bg-amber-400/10 px-5 py-4">
           <span className="text-sm font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
-            Total de la cotización
+            Subtotal
           </span>
           <span className="text-2xl font-bold text-slate-900 dark:text-white">{venta.total}</span>
         </section>
+
+        {venta.estado === 'Anulada' && (
+          <section className="rounded-xl border border-red-400/40 bg-red-500/5 px-5 py-4 text-sm text-red-700 dark:text-red-300">
+            <p className="font-bold">Venta anulada: este comprobante no tiene validez.</p>
+            {venta.motivoAnulacion && <p className="mt-1">Motivo: {venta.motivoAnulacion}</p>}
+            {(venta.anuladaEn || venta.anuladaPor) && (
+              <p className="mt-1 text-xs opacity-80">
+                {venta.anuladaEn ? new Date(venta.anuladaEn).toLocaleString('es-CO') : ''}
+                {venta.anuladaPor ? ` · ${venta.anuladaPor}` : ''}
+              </p>
+            )}
+          </section>
+        )}
 
         {/* ================= Financiación, si la hubo ================= */}
         {venta.metodoPago === 'Crédito' && (
@@ -208,7 +221,10 @@ export default function ComprobanteVentaModal({
             </p>
             <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
               <div className="flex items-center justify-between gap-3">
-                <dt className="text-slate-500 dark:text-slate-400">Interés aplicado</dt>
+                <dt className="text-slate-500 dark:text-slate-400">
+                  Interés aplicado
+                  {venta.interesPorcentaje != null && ` (${Number(venta.interesPorcentaje).toLocaleString('es-CO')} %)`}
+                </dt>
                 <dd className="font-semibold text-slate-800 dark:text-slate-100">{venta.interes ?? '$ 0'}</dd>
               </div>
               <div className="flex items-center justify-between gap-3">
@@ -227,7 +243,7 @@ export default function ComprobanteVentaModal({
           <ul className="space-y-2 text-xs text-slate-500 dark:text-slate-400">
             <li className="flex items-center gap-2">
               <MapPin size={13} className="shrink-0 text-amber-500 dark:text-amber-400" />
-              {[empresa.direccion, empresa.ciudad].filter(Boolean).join(' · ')}
+              {[empresa.direccion, empresa.municipio ?? empresa.ciudad, empresa.departamento].filter(Boolean).join(' · ')}
             </li>
             <li className="flex items-center gap-2">
               <Phone size={13} className="shrink-0 text-amber-500 dark:text-amber-400" />

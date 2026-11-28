@@ -1,3 +1,4 @@
+import { textoDireccion } from '../../../utils/direcciones';
 import { useState } from 'react';
 import { CalendarClock } from 'lucide-react';
 import AvisoError from '../../../components/base/AvisoError';
@@ -15,7 +16,10 @@ const BOTON_SECUNDARIO =
 const BOTON_PRINCIPAL =
   'ml-pulsable rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-900 shadow-sm shadow-amber-400/30 hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60';
 
-const dondeTexto = (s) => (s.lugar === 'Local' ? 'en el local' : `en tu dirección (${s.direccion})`);
+const dondeTexto = (s) =>
+  s.lugar === 'Local'
+    ? 'en el local'
+    : `en tu dirección (${textoDireccion({ direccion: s.direccion, barrio: s.barrio, municipio: s.municipio, detalle: s.direccionDetalle })})`;
 
 /** Fila de total: a la izquierda qué es, a la derecha la cifra. */
 function Total({ etiqueta, valor, nota }) {

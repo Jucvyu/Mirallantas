@@ -45,9 +45,11 @@ const SELECT_SOLICITUD = `
   r.id, r.numero, r.cliente_id AS "clienteId", cl.nombre_completo AS cliente, cl.telefono AS "telefonoCliente",
   cl.tipo_documento AS "tipoDocumentoCliente", cl.numero_documento AS "documentoCliente",
   cl.correo AS "correoCliente", cl.direccion AS "direccionCliente",
+  cl.municipio AS "municipioCliente", cl.barrio AS "barrioCliente", cl.direccion_detalle AS "detalleDireccionCliente",
   r.fecha_confirmada_en AS "fechaConfirmadaEn",
   r.banda_id AS "bandaId", b.nombre AS banda, b.diseno, b.ancho_mm AS "anchoMm",
-  r.medida, r.cantidad, r.lugar, r.direccion, r.fecha_preferida AS "fechaPreferida",
+  r.medida, r.cantidad, r.lugar, r.direccion, r.municipio, r.barrio, r.direccion_detalle AS "direccionDetalle",
+  r.fecha_preferida AS "fechaPreferida",
   r.fecha_revision AS "fechaRevision", r.notas, r.estado, r.motivo_cancelacion AS "motivoCancelacion",
   r.revisado_en AS "revisadoEn", r.respondido_en AS "respondidoEn", r.creado_en AS "creadoEn",
   ll.revisadas, ll.aptas, ll.no_aptas AS "noAptas", ll.entregadas, ll.rechazadas_planta AS "rechazadasPlanta",
@@ -174,8 +176,9 @@ export async function crear(db, s) {
   }
   const total = lineas.reduce((suma, l) => suma + l.cantidad, 0);
   const { rows } = await db.query(
-    `INSERT INTO reencauche (numero, cliente_id, banda_id, medida, cantidad, lugar, direccion, fecha_preferida, notas)
-     VALUES (siguiente_numero('REE'), $1, $2, $3, $4, $5, $6, $7, $8)
+    `INSERT INTO reencauche (numero, cliente_id, banda_id, medida, cantidad, lugar, direccion, fecha_preferida, notas,
+                             municipio, barrio, direccion_detalle)
+     VALUES (siguiente_numero('REE'), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
      RETURNING id, numero`,
     [
       s.clienteId,
@@ -186,6 +189,9 @@ export async function crear(db, s) {
       s.lugar === 'Cliente' ? s.direccion : null,
       s.fechaPreferida,
       s.notas ?? null,
+      s.lugar === 'Cliente' ? (s.municipio ?? null) : null,
+      s.lugar === 'Cliente' ? (s.barrio ?? null) : null,
+      s.lugar === 'Cliente' ? (s.direccionDetalle ?? null) : null,
     ],
   );
   for (const [i, l] of lineas.entries()) {
@@ -271,7 +277,7 @@ export async function abrirOrdenes(db, reencaucheId) {
 // ---- Órdenes en la reencauchadora ----------------------------------------------
 
 const SELECT_ORDEN = `${SELECT_LLANTA}, r.numero AS reencauche, r.cliente_id AS "clienteId", cl.nombre_completo AS cliente,
-  cl.telefono AS "telefonoCliente", r.lugar, r.direccion`;
+  cl.telefono AS "telefonoCliente", r.lugar, r.direccion, r.municipio, r.barrio, r.direccion_detalle AS "direccionDetalle"`;
 
 const DESDE_ORDEN = `${DESDE_LLANTA}
   JOIN reencauche r ON r.id = l.reencauche_id

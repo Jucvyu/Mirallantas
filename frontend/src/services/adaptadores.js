@@ -394,7 +394,11 @@ export const abonoDesdeApi = (f) => ({
   ...f,
   id: f.numero,
   monto: formatCOP(f.monto),
-  metodoPago: f.medioPago,
+  // Pago mixto: se muestra con su desglose
+  metodoPago:
+    f.medioPago === 'Mixto'
+      ? `Efectivo ${formatCOP(f.montoEfectivo)} + transferencia ${formatCOP(f.montoTransferencia)}`
+      : f.medioPago,
   comprobante: f.comprobanteUrl ?? '',
 });
 
@@ -403,10 +407,13 @@ export const creditoDesdeApi = (f) => ({
   id: f.numero,
   montoTotal: formatCOP(f.montoTotal),
   saldoPendiente: formatCOP(f.saldoPendiente),
+  // Interés con el que se pactó el crédito (los anteriores a la configuración pueden no tenerlo)
+  interes: f.interesPorcentaje != null ? `${Number(f.interesPorcentaje).toLocaleString('es-CO')} %` : '—',
   // Los montos en número, para las cuentas (saldo usable, abonos…)
   montoTotalValor: f.montoTotal,
   saldoValor: f.saldoPendiente,
-  estado: estadoActivo(f.activo),
+  // Un crédito cuya venta se anuló queda "Anulado" (ya no recibe abonos)
+  estado: f.anuladoEn ? 'Anulado' : estadoActivo(f.activo),
   // Sin la cuota inicial pagada, la cartera no ha empezado (no recibe abonos)
   iniciado: f.iniciado !== false,
   venta: f.venta ?? '',

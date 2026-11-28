@@ -1,3 +1,4 @@
+import { useConfiguracionPublica } from '../../hooks/useConfiguracionPublica';
 import { useState } from 'react';
 import { HandCoins } from 'lucide-react';
 import AvisoError from '../../components/base/AvisoError';
@@ -6,7 +7,6 @@ import { LABEL } from '../../components/base/formStyles';
 import {
   CUOTA_INICIAL_PORCENTAJE,
   cuotaMinimaDe,
-  INTERES_POR_PLAZO,
   MEDIOS_PAGO_CLIENTE,
   PLAZOS_CREDITO,
 } from '../../constantes';
@@ -40,7 +40,10 @@ export default function AceptarCotizacionModal({ cotizacion, desdePortal = false
 
   const esCredito = metodoPago === 'Crédito';
   const subtotal = cotizacion.subtotalValor ?? 0;
-  const interes = esCredito ? Math.round(subtotal * (INTERES_POR_PLAZO[plazo] ?? 0)) : 0;
+  // El interés lo configura el Administrador (mismo para 30, 60 y 90 días)
+  const { interesCreditoPorcentaje } = useConfiguracionPublica();
+  const tasa = interesCreditoPorcentaje ?? 0;
+  const interes = esCredito ? Math.round((subtotal * tasa) / 100) : 0;
   const total = subtotal + interes;
   const cuotaMinima = esCredito ? cuotaMinimaDe(total) : 0;
   // La cuota inicial es el 30 %: se paga después de aprobado el crédito
@@ -119,7 +122,7 @@ export default function AceptarCotizacionModal({ cotizacion, desdePortal = false
               <div className="flex gap-2">
                 {PLAZOS_CREDITO.map((p) => (
                   <button key={p} type="button" onClick={() => setPlazo(p)} aria-pressed={plazo === p} className={opcionBoton(plazo === p)}>
-                    {p} días · {(INTERES_POR_PLAZO[p] * 100).toLocaleString('es-CO')} %
+                    {p} días · {interesCreditoPorcentaje == null ? '…' : `${Number(tasa).toLocaleString('es-CO')} %`}
                   </button>
                 ))}
               </div>

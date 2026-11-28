@@ -6,6 +6,9 @@
 // aparte. Las librerías de PDF se descargan solo al pedirla.
 // =========================================================================
 
+import { configuracionService } from '../services';
+import { encabezadoPdf, piePdf } from './exportar';
+
 const siNo = (v) => (v === true ? 'Sí' : v === false ? 'No' : null);
 const conUnidad = (v, unidad) => (v === null || v === undefined || v === '' ? '—' : `${Number(v).toLocaleString('es-CO')} ${unidad}`);
 
@@ -46,16 +49,16 @@ export async function descargarFichaTecnica(producto, referencias) {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const titulo = tituloDe(producto);
+  // Datos públicos de la empresa (la ficha también se descarga sin sesión)
+  const empresa = (await configuracionService.publica().catch(() => null))?.empresa ?? null;
 
+  let y = encabezadoPdf(doc, empresa, { titulo: 'Ficha técnica' });
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(180, 120, 0);
-  doc.text('MIRALLANTAS · FICHA TÉCNICA', 40, 44);
-  doc.setFontSize(20);
+  doc.setFontSize(18);
   doc.setTextColor(15, 23, 42);
-  doc.text(titulo, 40, 70);
+  doc.text(titulo, 40, y + 6);
 
-  let y = 84;
+  y += 20;
   if (producto.descripcion && !producto.reencauchada) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
@@ -87,14 +90,7 @@ export async function descargarFichaTecnica(producto, referencias) {
     body: referencias.map(filaMedida),
   });
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(120);
-  doc.text(
-    `Generada el ${new Date().toLocaleDateString('es-CO')}. El precio se confirma en la cotización.`,
-    40,
-    doc.internal.pageSize.getHeight() - 30,
-  );
+  piePdf(doc, empresa, `Generada el ${new Date().toLocaleDateString('es-CO')}. El precio se confirma en la cotización`);
 
   doc.save(`Ficha técnica - ${titulo}.pdf`);
 }

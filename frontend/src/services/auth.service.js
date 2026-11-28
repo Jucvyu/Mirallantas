@@ -74,7 +74,10 @@ export const authService = {
         tipoDocumento: valores.tipoDocumento,
         numeroDocumento: valores.numeroDocumento,
         telefono: valores.telefono,
+        municipio: valores.municipio || null,
+        barrio: valores.barrio || null,
         direccion: valores.direccion || null,
+        direccionDetalle: valores.direccionDetalle || null,
         correo: valores.correo.trim().toLowerCase(),
         password: valores.password,
         aceptaTerminos: valores.aceptaTerminos === true,
@@ -102,7 +105,14 @@ export const authService = {
         correo: valores.correo,
         telefono: valores.telefono || null,
         // La dirección solo existe en las cuentas del portal
-        ...(perfilActual.clienteId ? { direccion: valores.direccion || null } : {}),
+        ...(perfilActual.clienteId
+          ? {
+              municipio: valores.municipio || null,
+              barrio: valores.barrio || null,
+              direccion: valores.direccion || null,
+              direccionDetalle: valores.direccionDetalle || null,
+            }
+          : {}),
         foto: imagenCambiada(valores.foto, perfilActual.foto),
         passwordActual: valores.passwordActual || undefined,
       },

@@ -124,13 +124,15 @@ function AgregarModal({ banda, medidaSugerida, libres, onAgregar, onClose }) {
 /** Ficha de una banda en el catálogo del portal (sin precio: se cotiza al revisar). */
 function BandaCard({ banda, onPedir }) {
   return (
-    <article className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-brand-navy-800">
+    <article className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-brand-navy-800">
       <PisadaBanda diseno={banda.diseno} />
       <div className="mt-3 flex items-start justify-between gap-2">
-        <h2 className="text-sm font-bold leading-snug text-slate-900 dark:text-white">{banda.nombre}</h2>
+        <h2 className="line-clamp-2 min-h-[2.5rem] text-sm font-bold leading-snug text-slate-900 dark:text-white" title={banda.nombre}>
+          {banda.nombre}
+        </h2>
         <DisenoBanda diseno={banda.diseno} />
       </div>
-      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{banda.tipoVehiculo}</p>
+      <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{banda.tipoVehiculo}</p>
 
       <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
         <div>
@@ -145,7 +147,8 @@ function BandaCard({ banda, onPedir }) {
 
       <div className="mt-3 flex-1">
         <p className="text-xs text-slate-400 dark:text-slate-500">Medidas para llantas</p>
-        <div className="mt-1 flex flex-wrap gap-1">
+        {/* Hasta dos filas de medidas: las demás se ven al pasar el mouse */}
+        <div className="mt-1 flex max-h-[3.25rem] flex-wrap gap-1 overflow-hidden" title={banda.medidas.join(', ')}>
           {banda.medidas.map((m) => (
             <span
               key={m}
@@ -345,7 +348,12 @@ export default function ReencauchePortalPage() {
           subtitulo="Revisamos tus llantas gratis y te damos el valor. No pagas nada hasta recibirlas reencauchadas."
           bandas={bandas.filas}
           itemsIniciales={carro}
-          direccion={usuario?.direccion}
+          direccion={{
+            municipio: usuario?.municipio ?? '',
+            barrio: usuario?.barrio ?? '',
+            direccion: usuario?.direccion ?? '',
+            detalle: usuario?.direccionDetalle ?? '',
+          }}
           fechaMinima={manana()}
           etiquetaDondeCliente={LUGAR_MI_DIRECCION}
           onItems={setCarro}

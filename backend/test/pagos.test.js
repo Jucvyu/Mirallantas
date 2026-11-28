@@ -131,7 +131,8 @@ describe('Pago de contado de una cotización', () => {
     assert.equal(temprano.estado, 422);
     assert.match(temprano.cuerpo.error, /Completada/);
     const aMano = await e.api(`/ventas/${cotizacion.cuerpo.datos.venta}`, { metodo: 'PATCH', token: t.admin, cuerpo: { estado: 'Anulada' } });
-    assert.equal(aMano.estado, 422, 'su estado no se cambia desde ventas');
+    // Las ventas ya no se editan: la edición se retiró (se anulan con motivo)
+    assert.equal(aMano.estado, 405, 'su estado no se cambia desde ventas');
 
     // Al recibir la compra (la cotización es de solo productos), se completa sola
     for (const c of deLaCotizacion) {

@@ -1,3 +1,4 @@
+import { direccionDeCliente } from '../../utils/direcciones';
 import { useState } from 'react';
 import { LayoutDashboard, LogOut, Menu, X } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
@@ -58,7 +59,7 @@ export default function ClientNavbar({ profile, onEditarPerfil, onSeguridad }) {
     { label: 'Documento', value: `${profile.tipoDocumento ?? ''} ${profile.numeroDocumento ?? ''}`.trim() },
     { label: 'Correo', value: profile.correo },
     { label: 'Teléfono', value: profile.telefono },
-    { label: 'Dirección', value: profile.direccion },
+    { label: 'Dirección', value: direccionDeCliente(profile) },
   ];
 
   return (

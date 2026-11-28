@@ -1,8 +1,8 @@
 import { config } from '../config.js';
 
 /**
- * Envío de correos con Brevo (por ahora, solo el código para recuperar la
- * contraseña).
+ * Envío de correos con Brevo: el código para recuperar la contraseña y el
+ * comprobante de cada venta (con el PDF adjunto).
  *
  * Usa la API HTTP de Brevo (POST https://api.brevo.com/v3/smtp/email) con la
  * clave BREVO_API_KEY, que solo vive en el servidor. Va por HTTPS porque
@@ -30,12 +30,13 @@ function remitente(texto) {
 }
 
 /**
- * Envía un correo: { para, asunto, texto, html }. Lanza ErrorCorreo si
- * Brevo lo rechaza o no responde (10 segundos de espera como máximo).
+ * Envía un correo: { para, asunto, texto, html, adjuntos }. `adjuntos` es
+ * [{ nombre, contenido: Buffer }]. Lanza ErrorCorreo si Brevo lo rechaza o
+ * no responde (10 segundos de espera como máximo; 20 con adjuntos).
  */
-export async function enviarCorreo({ para, asunto, texto, html }) {
+export async function enviarCorreo({ para, asunto, texto, html, adjuntos = [] }) {
   if (!config.correo.brevoApiKey) {
-    bandejaDesarrollo.push({ para, asunto, texto });
+    bandejaDesarrollo.push({ para, asunto, texto, adjuntos: adjuntos.map((a) => a.nombre) });
     if (!config.esPrueba) console.log(`\n[correo de desarrollo] Para: ${para}\n${asunto}\n${texto}\n`);
     return;
   }
@@ -51,8 +52,11 @@ export async function enviarCorreo({ para, asunto, texto, html }) {
         subject: asunto,
         textContent: texto,
         htmlContent: html,
+        ...(adjuntos.length
+          ? { attachment: adjuntos.map((a) => ({ name: a.nombre, content: Buffer.from(a.contenido).toString('base64') })) }
+          : {}),
       }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(adjuntos.length ? 20_000 : 10_000),
     });
   } catch (error) {
     throw new ErrorCorreo(`Brevo no respondió: ${error.name}`);

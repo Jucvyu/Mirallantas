@@ -6,6 +6,7 @@ import {
   listadoCon,
   medioPago,
   objetoEstricto,
+  pesos,
   pesosPositivos,
   textoExplicadoOpcional,
   textoOpcional,
@@ -38,13 +39,37 @@ export const esquemaListadoAbonos = listadoCon(['estado', 'medioPago', 'credito'
 /** GET /abonos/facturas */
 export const esquemaFacturas = z.object({ clienteId: idRelacion.optional() });
 
-/** POST /abonos — abono del asesor sobre una factura (venta a crédito). */
-export const esquemaAbonoFactura = z.object({
-  factura: z.string().trim().regex(/^VEN-\d{4}-\d{3,}$/, 'Selecciona una factura de la lista.'),
-  monto: pesosPositivos('Indica el monto pagado.'),
-  medioPago,
-  comprobante: imagen.nullable().optional(),
-});
+/**
+ * POST /abonos — abono del asesor sobre una factura (venta a crédito).
+ *
+ * Un solo medio (`medioPago`: Efectivo o Transferencia) o pago mixto
+ * (`medioPago: 'Mixto'` con `montoEfectivo` y `montoTransferencia`, cuya suma
+ * debe ser igual al monto). El comprobante de la transferencia es opcional
+ * para el asesor (él ya vio el pago); si lo adjunta, queda guardado.
+ */
+export const esquemaAbonoFactura = z
+  .object({
+    factura: z.string().trim().regex(/^VEN-\d{4}-\d{3,}$/, 'Selecciona una factura de la lista.'),
+    monto: pesosPositivos('Indica el monto pagado.'),
+    // Efectivo, Transferencia o Mixto: el controlador rechaza los demás con un mensaje claro
+    medioPago,
+    montoEfectivo: pesos.optional(),
+    montoTransferencia: pesos.optional(),
+    comprobante: imagen.nullable().optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (d.medioPago !== 'Mixto') return;
+    if (d.montoEfectivo === undefined || d.montoTransferencia === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['montoEfectivo'], message: 'En el pago mixto indica cuánto fue en efectivo y cuánto por transferencia.' });
+      return;
+    }
+    if (d.montoEfectivo === 0 || d.montoTransferencia === 0) {
+      ctx.addIssue({ code: 'custom', path: ['montoEfectivo'], message: 'Si todo se pagó con un solo medio, elige ese medio en vez de "mixto".' });
+    }
+    if (d.montoEfectivo + d.montoTransferencia !== d.monto) {
+      ctx.addIssue({ code: 'custom', path: ['montoTransferencia'], message: 'El efectivo más la transferencia deben sumar el total del abono.' });
+    }
+  });
 
 /** POST /creditos/:numero/abonos */
 export const esquemaAbono = z.object({

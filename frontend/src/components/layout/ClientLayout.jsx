@@ -1,3 +1,5 @@
+import { camposDireccion } from '../../utils/direcciones';
+import { useConfiguracionPublica } from '../../hooks/useConfiguracionPublica';
 import { Suspense, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import AvisoError from '../base/AvisoError';
@@ -17,7 +19,7 @@ import { CAMPO_PASSWORD_ACTUAL, validarPerfil } from '../../features/auth/reglas
 // cliente puede tocar: sus datos de usuario más la dirección, que vive en
 // su ficha de cliente.
 // -------------------------------------------------------------------------
-const perfilSections = [
+const perfilSections = (municipios) => [
   {
     title: 'Foto de perfil',
     fields: [{ key: 'foto', label: 'Foto', type: 'avatar', span: 2 }],
@@ -30,7 +32,8 @@ const perfilSections = [
       { key: 'tipoDocumento', label: 'Tipo de documento', type: 'select', required: true, options: tiposDocumento },
       { key: 'numeroDocumento', label: 'Número de documento', type: 'documento', required: true },
       { key: 'nombre', label: 'Nombre completo', nombrePersona: true, required: true, span: 2 },
-      { key: 'direccion', label: 'Dirección', span: 2, placeholder: 'Calle 50 #45-12, Medellín' },
+      // Dirección por partes: cada dato se guarda aparte
+      ...camposDireccion(municipios),
       { key: 'correo', label: 'Correo electrónico', type: 'email', required: true },
       { key: 'telefono', label: 'Teléfono', type: 'tel' },
     ],
@@ -75,6 +78,7 @@ function CarteraDelPortal({ children }) {
 
 function ContenidoPortal() {
   const { usuario: profile, actualizarPerfil } = useAuth();
+  const { municipios } = useConfiguracionPublica();
   const { error, recargar } = usePortal();
   const [perfilOpen, setPerfilOpen] = useState(false);
   const [seguridadOpen, setSeguridadOpen] = useState(false);
@@ -108,7 +112,7 @@ function ContenidoPortal() {
           mode="edit"
           title="Mi perfil"
           subtitle="Actualiza tus datos de contacto y de facturación."
-          sections={perfilSections}
+          sections={perfilSections(municipios)}
           initialValues={profile}
           validate={validarPerfil(profile)}
           submitLabel="Guardar perfil"

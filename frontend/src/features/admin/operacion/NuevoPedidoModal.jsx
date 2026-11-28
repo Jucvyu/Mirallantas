@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Check, FileText, Info, Minus, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
 import AvisoError from '../../../components/base/AvisoError';
+import CamposDireccion from '../../../components/base/CamposDireccion';
+import { erroresDireccion } from '../../../utils/direcciones';
 import Modal from '../../../components/base/Modal';
 import SearchSelect from '../../../components/base/SearchSelect';
-import { BORDER_ERR, BORDER_OK, INPUT as FIELD, LABEL, SECTION, soloDigitos } from '../../../components/base/formStyles';
+import { BORDER_OK, INPUT as FIELD, LABEL, SECTION, soloDigitos } from '../../../components/base/formStyles';
 import { PLAZO_RESPUESTA_HORAS } from '../../../constantes';
 import { useValidacion } from '../../../hooks/useValidacion';
 import { useEnvio } from '../../../hooks/useEnvio';
@@ -34,7 +36,8 @@ export default function NuevoPedidoModal({ onSubmit, onClose }) {
   const { enviando, errorEnvio, enviar } = useEnvio();
 
   const [clienteId, setClienteId] = useState('');
-  const [direccion, setDireccion] = useState('');
+  // Lugar de despacho por partes: municipio, barrio, dirección y descripción
+  const [direccion, setDireccion] = useState({ municipio: '', barrio: '', direccion: '', detalle: '' });
   const [lineas, setLineas] = useState([]);
   const [productosModal, setProductosModal] = useState(false);
 
@@ -48,9 +51,15 @@ export default function NuevoPedidoModal({ onSubmit, onClose }) {
   const elegirCliente = (id) => {
     setClienteId(id);
     const ficha = clientes.filas.find((c) => c.id === id);
-    setDireccion(ficha?.direccion ?? '');
+    setDireccion({
+      municipio: ficha?.municipio ?? '',
+      barrio: ficha?.barrio ?? '',
+      direccion: ficha?.direccion ?? '',
+      detalle: ficha?.direccionDetalle ?? '',
+    });
     tocar('cliente');
     tocar('direccion');
+    tocar('municipio');
   };
 
   /** Agrega las llantas elegidas en el selector; las que ya estén no se repiten. */
@@ -90,15 +99,14 @@ export default function NuevoPedidoModal({ onSubmit, onClose }) {
   const { errores: errors, tocar, validar } = useValidacion(() => {
     const next = {};
     if (!clienteId) next.cliente = 'Busca y selecciona el cliente';
-    if (!direccion.trim()) next.direccion = 'Indica el lugar de despacho';
-    else if (direccion.trim().length > 200) next.direccion = 'Máximo 200 caracteres';
+    Object.assign(next, erroresDireccion(direccion));
     if (lineas.length === 0) next.lineas = 'Agrega al menos una llanta';
     return next;
   });
 
   const guardar = (close) => {
     if (!validar()) return;
-    enviar(() => onSubmit({ clienteId, direccion: direccion.trim(), lineas }), close);
+    enviar(() => onSubmit({ clienteId, direccion, lineas }), close);
   };
 
   return (
@@ -158,26 +166,19 @@ export default function NuevoPedidoModal({ onSubmit, onClose }) {
               </div>
 
               <div className="sm:col-span-2">
-                <label htmlFor="np-direccion" className={LABEL}>
-                  Lugar de despacho <span className="text-red-500">*</span>
-                </label>
-                <input
-                  id="np-direccion"
-                  value={direccion}
-                  onChange={(e) => {
-                    setDireccion(e.target.value);
-                    tocar('direccion');
+                <span className={LABEL}>Lugar de despacho</span>
+                <CamposDireccion
+                  valor={direccion}
+                  onChange={(cambios) => {
+                    setDireccion((d) => ({ ...d, ...cambios }));
+                    Object.keys(cambios).forEach(tocar);
                   }}
-                  placeholder="Calle 50 #45-12, Medellín"
-                  className={`${FIELD} ${errors.direccion ? BORDER_ERR : BORDER_OK}`}
+                  errores={{ municipio: errors.municipio, direccion: errors.direccion }}
+                  mostrarCobertura
                 />
-                {errors.direccion ? (
-                  <p className="mt-1 text-xs font-medium text-red-500">{errors.direccion}</p>
-                ) : (
-                  <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-                    Se carga la dirección registrada del cliente; puedes cambiarla solo para esta cotización.
-                  </p>
-                )}
+                <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                  Se carga la dirección registrada del cliente; puedes cambiarla solo para esta cotización.
+                </p>
               </div>
             </div>
           </section>

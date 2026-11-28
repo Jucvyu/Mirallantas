@@ -23,6 +23,8 @@ const columns = [
   { key: 'montoTotal', label: 'Monto total' },
   { key: 'saldoPendiente', label: 'Saldo pendiente' },
   { key: 'plazoDias', label: 'Plazo', render: (row) => `${row.plazoDias} días` },
+  // Porcentaje con el que se pactó (cambiar la configuración no lo altera)
+  { key: 'interes', label: 'Interés' },
   {
     key: 'fechaLimite',
     label: 'Fecha límite',
@@ -65,6 +67,8 @@ export default function CreditosPage() {
         statusKey="estado"
         statusOptions={estadosActivo}
         statusVariant="switch"
+        // Un crédito anulado (su venta se anuló) ya no se activa
+        canChangeStatus={(row) => row.estado !== 'Anulado'}
         filters={[
           { key: 'estado', label: 'Estado', options: estadosActivo },
           { key: 'cliente', label: 'Cliente' },

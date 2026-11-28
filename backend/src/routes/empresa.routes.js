@@ -7,8 +7,8 @@ import { autenticar } from '../middleware/auth.js';
  *
  *   GET /   cualquier usuario con sesión (la usan los comprobantes)
  *
- * El módulo para editarlos se retiró del panel; los datos se registran
- * directamente en la tabla `empresa` (fila id = 1).
+ * Los edita el Administrador en Configuración → Empresa
+ * (PUT /api/configuracion/empresa).
  */
 export const rutasEmpresa = Router();
 rutasEmpresa.use(autenticar);

@@ -1,13 +1,16 @@
 import PDFDocument from 'pdfkit';
 import { CUOTA_INICIAL_PORCENTAJE, VIGENCIA_COTIZACION_DIAS } from '../reglas.js';
+import { textoDireccion } from '../utils/direcciones.js';
 
 /**
- * Vista de documentos PDF: la cotización formal y el comprobante de venta.
+ * Vista de documentos PDF: la cotización formal, el comprobante de venta y
+ * el comprobante de abono.
  *
- * Se arman con los datos guardados en la base (nunca con valores que mande
- * el navegador) y se envían como descarga. Los datos de la empresa salen de
- * la tabla `empresa`: si un dato no está registrado, simplemente no se
- * imprime (no se inventa).
+ * Todos usan la misma plantilla (encabezado con el logo y los datos de la
+ * empresa, y el mismo pie), así se ven uniformes. Se arman con los datos
+ * guardados en la base (nunca con valores que mande el navegador). Los datos
+ * de la empresa salen de la tabla `empresa` (Configuración → Empresa): si un
+ * dato no está registrado, simplemente no se imprime (no se inventa).
  */
 
 // ---- Formato ---------------------------------------------------------------
@@ -28,25 +31,84 @@ const fechaCorta = (fecha) => {
   return String(fecha).slice(0, 10);
 };
 
+// ---- Logo de la empresa ----------------------------------------------------
+
+/** Logos ya descargados (por dirección): no se piden en cada PDF. */
+const logos = new Map();
+
+/**
+ * Bytes del logo para PDFKit (que solo lee PNG y JPG), o null si no hay o no
+ * se pudo leer (el PDF sale igual, sin logo). Acepta una data URL o una
+ * dirección https; a las de Cloudinary se les pide la versión PNG.
+ */
+export async function cargarLogo(url) {
+  if (!url) return null;
+  if (logos.has(url)) return logos.get(url);
+  let bytes = null;
+  try {
+    const dataUrl = /^data:image\/(png|jpe?g);base64,(.+)$/i.exec(url);
+    if (dataUrl) {
+      bytes = Buffer.from(dataUrl[2], 'base64');
+    } else if (/^https:\/\//i.test(url)) {
+      const png = url.includes('res.cloudinary.com') ? url.replace(/\.(webp|jpe?g|gif|avif)(\?.*)?$/i, '.png') : url;
+      const respuesta = await fetch(png, { signal: AbortSignal.timeout(5000) });
+      if (respuesta.ok) bytes = Buffer.from(await respuesta.arrayBuffer());
+    }
+    // Solo PNG (89 50 4E 47) o JPG (FF D8): lo demás PDFKit no lo dibuja
+    const valido = bytes && ((bytes[0] === 0x89 && bytes[1] === 0x50) || (bytes[0] === 0xff && bytes[1] === 0xd8));
+    if (!valido) bytes = null;
+  } catch {
+    bytes = null;
+  }
+  if (logos.size > 20) logos.clear();
+  logos.set(url, bytes);
+  return bytes;
+}
+
+// ---- Datos de la empresa (los mismos en todos los documentos) --------------
+
+/** Líneas de la empresa bajo su nombre: solo las que están registradas. */
+export function lineasEmpresa(empresa) {
+  if (!empresa) return [];
+  const ubicacion = [empresa.municipio ?? empresa.ciudad, empresa.departamento].filter(Boolean).join(', ');
+  return [
+    empresa.razonSocial && empresa.razonSocial !== empresa.nombre ? empresa.razonSocial : null,
+    empresa.nit ? `NIT ${empresa.nit}` : null,
+    [empresa.direccion, ubicacion].filter(Boolean).join(' · ') || null,
+    [empresa.telefono ? `Tel. ${empresa.telefono}` : null, empresa.whatsapp ? `WhatsApp ${empresa.whatsapp}` : null]
+      .filter(Boolean)
+      .join(' · ') || null,
+    empresa.correo || null,
+    empresa.infoAdicional || null,
+  ].filter(Boolean);
+}
+
 // ---- Piezas comunes --------------------------------------------------------
 
-/** Encabezado: datos de la empresa a la izquierda y el documento a la derecha. */
-function encabezado(doc, empresa, { titulo, numero, filas }) {
+/** Encabezado: logo y datos de la empresa a la izquierda, el documento a la derecha. */
+function encabezado(doc, empresa, { titulo, numero, filas, logo }) {
   const ancho = doc.page.width - MARGEN * 2;
   const y = MARGEN;
+  let xEmpresa = MARGEN;
+  let anchoEmpresa = ancho * 0.55;
+  let finLogo = y;
+  if (logo) {
+    try {
+      doc.image(logo, MARGEN, y, { fit: [64, 64] });
+      xEmpresa = MARGEN + 74;
+      anchoEmpresa -= 74;
+      finLogo = y + 64;
+    } catch {
+      // Imagen dañada: el documento sale sin logo
+    }
+  }
 
-  doc.fillColor(COLOR_TEXTO).font('Helvetica-Bold').fontSize(18).text(empresa?.nombre ?? 'MiraLlantas', MARGEN, y, {
-    width: ancho * 0.55,
+  doc.fillColor(COLOR_TEXTO).font('Helvetica-Bold').fontSize(18).text(empresa?.nombre ?? 'MiraLlantas', xEmpresa, y, {
+    width: anchoEmpresa,
   });
-  const datosEmpresa = [
-    empresa?.razonSocial && empresa.razonSocial !== empresa.nombre ? empresa.razonSocial : null,
-    empresa?.nit ? `NIT ${empresa.nit}` : null,
-    [empresa?.direccion, empresa?.ciudad].filter(Boolean).join(', ') || null,
-    [empresa?.telefono, empresa?.correo].filter(Boolean).join(' · ') || null,
-  ].filter(Boolean);
-  doc.font('Helvetica').fontSize(9).fillColor(COLOR_SUAVE);
-  for (const linea of datosEmpresa) doc.text(linea, { width: ancho * 0.55 });
-  const finEmpresa = doc.y;
+  doc.font('Helvetica').fontSize(8.5).fillColor(COLOR_SUAVE);
+  for (const linea of lineasEmpresa(empresa)) doc.text(linea, xEmpresa, doc.y, { width: anchoEmpresa });
+  const finEmpresa = Math.max(doc.y, finLogo);
 
   // Recuadro del documento
   const xDoc = MARGEN + ancho * 0.58;
@@ -77,9 +139,15 @@ function datosCliente(doc, cliente) {
     width: ancho,
   });
   doc.font('Helvetica').fontSize(9).fillColor(COLOR_SUAVE);
+  const direccion = textoDireccion({
+    direccion: cliente?.direccion,
+    barrio: cliente?.barrio,
+    municipio: cliente?.municipio,
+    detalle: cliente?.direccionDetalle,
+  });
   const lineas = [
     cliente?.numeroDocumento ? `${cliente.tipoDocumento} ${cliente.numeroDocumento}` : null,
-    cliente?.direccion ? `Dirección: ${cliente.direccion}` : null,
+    direccion ? `Dirección: ${direccion}` : null,
     [cliente?.telefono, cliente?.correo].filter(Boolean).join(' · ') || null,
   ].filter(Boolean);
   for (const linea of lineas) doc.text(linea, { width: ancho });
@@ -177,30 +245,49 @@ function nota(doc, titulo, lineas) {
   for (const linea of lineas) doc.text(`• ${linea}`, MARGEN, doc.y + 2, { width: ancho });
 }
 
-/** Pie con la numeración de páginas. */
-function pie(doc, texto) {
+/** Pie de todas las páginas: contacto de la empresa, aviso y numeración. */
+function pie(doc, texto, empresa) {
   const rango = doc.bufferedPageRange();
+  const contacto = [empresa?.nombre, empresa?.telefono, empresa?.whatsapp ? `WhatsApp ${empresa.whatsapp}` : null, empresa?.correo]
+    .filter(Boolean)
+    .join(' · ');
   for (let i = 0; i < rango.count; i += 1) {
     doc.switchToPage(rango.start + i);
     // El pie va dentro del margen inferior: sin esto PDFKit abriría otra página
     doc.page.margins.bottom = 0;
-    const y = doc.page.height - MARGEN + 10;
+    const y = doc.page.height - MARGEN + 4;
+    const ancho = doc.page.width - MARGEN * 2;
+    doc.moveTo(MARGEN, y - 4).lineTo(MARGEN + ancho, y - 4).lineWidth(0.5).strokeColor(COLOR_LINEA).stroke();
     doc.font('Helvetica').fontSize(7.5).fillColor(COLOR_SUAVE);
-    doc.text(`${texto} · Página ${i + 1} de ${rango.count}`, MARGEN, y, {
-      width: doc.page.width - MARGEN * 2,
+    if (contacto) doc.text(contacto, MARGEN, y, { width: ancho, align: 'center', lineBreak: false });
+    doc.text(`${texto} · Página ${i + 1} de ${rango.count}`, MARGEN, y + 10, {
+      width: ancho,
       align: 'center',
       lineBreak: false,
     });
   }
 }
 
-/** Crea el documento y lo envía como descarga al terminar. */
-function nuevoDocumento(res, nombreArchivo) {
-  const doc = new PDFDocument({ size: 'LETTER', margin: MARGEN, bufferPages: true, info: { Title: nombreArchivo } });
+/** Documento carta vacío con el título del archivo. */
+function documentoCarta(nombreArchivo) {
+  return new PDFDocument({ size: 'LETTER', margin: MARGEN, bufferPages: true, info: { Title: nombreArchivo } });
+}
+
+/** Envía un documento como descarga (se va escribiendo mientras se arma). */
+function descargar(res, doc, nombreArchivo) {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${nombreArchivo}.pdf"`);
   doc.pipe(res);
-  return doc;
+}
+
+/** Junta los bytes de un documento (para adjuntarlo a un correo). */
+function aBuffer(doc) {
+  return new Promise((resolver, rechazar) => {
+    const partes = [];
+    doc.on('data', (p) => partes.push(p));
+    doc.on('end', () => resolver(Buffer.concat(partes)));
+    doc.on('error', rechazar);
+  });
 }
 
 /** Filas de la tabla a partir de las líneas guardadas. */
@@ -227,20 +314,26 @@ function filasDeLineas(lineas, { enVenta = false } = {}) {
  * Cotización formal en PDF: empresa, cliente, llantas con sus precios
  * confirmados, total y vigencia (la que guardó la base al emitirla).
  */
-export function enviarPdfCotizacion(res, { empresa, cotizacion, cliente, lineas }) {
-  const doc = nuevoDocumento(res, `Cotizacion-${cotizacion.numero}`);
+export async function enviarPdfCotizacion(res, { empresa, cotizacion, cliente, lineas }) {
+  const nombre = `Cotizacion-${cotizacion.numero}`;
+  const logo = await cargarLogo(empresa?.logoUrl);
+  const doc = documentoCarta(nombre);
+  descargar(res, doc, nombre);
   const filasDoc = [
     ['Fecha de emisión', fechaCorta(cotizacion.emitidaEn)],
     ['Válida hasta', fechaCorta(cotizacion.venceEn)],
   ];
   if (cotizacion.metodoPago) filasDoc.push(['Pago', cotizacion.metodoPago === 'Crédito' ? `Crédito a ${cotizacion.plazoDias} días` : 'Contado']);
-  encabezado(doc, empresa, { titulo: 'COTIZACIÓN', numero: cotizacion.numero, filas: filasDoc });
+  encabezado(doc, empresa, { titulo: 'COTIZACIÓN', numero: cotizacion.numero, filas: filasDoc, logo });
   datosCliente(doc, cliente);
   tabla(doc, filasDeLineas(lineas));
 
   const servicios = lineas.filter((l) => l.tipo === 'servicio').reduce((s, l) => s + (l.precioServicio ?? 0), 0);
   const filasTotales = [['Subtotal llantas', pesos(cotizacion.subtotal)]];
-  if (cotizacion.interes > 0) filasTotales.push([`Interés del crédito (${cotizacion.plazoDias} días)`, pesos(cotizacion.interes)]);
+  if (cotizacion.interes > 0) {
+    const tasa = cotizacion.interesPorcentaje != null ? ` · ${Number(cotizacion.interesPorcentaje).toLocaleString('es-CO')} %` : '';
+    filasTotales.push([`Interés del crédito (${cotizacion.plazoDias} días${tasa})`, pesos(cotizacion.interes)]);
+  }
   if (servicios > 0) filasTotales.push(['Servicios de reencauche (aparte)', pesos(servicios)]);
   filasTotales.push([servicios > 0 ? 'VALOR TOTAL' : 'TOTAL', pesos(cotizacion.total + servicios)]);
   totales(doc, filasTotales);
@@ -251,45 +344,79 @@ export function enviarPdfCotizacion(res, { empresa, cotizacion, cliente, lineas 
     `A crédito se paga una cuota inicial de al menos el ${CUOTA_INICIAL_PORCENTAJE} % del total; el saldo se financia con el interés del plazo elegido.`,
   ];
   if (servicios > 0) condiciones.push('Los servicios de reencauche se facturan y pagan aparte de las llantas.');
+  const despacho = textoDireccion({
+    direccion: cotizacion.direccionEntrega,
+    barrio: cotizacion.barrioEntrega,
+    municipio: cotizacion.municipioEntrega,
+    detalle: cotizacion.detalleEntrega,
+  });
   if (cotizacion.modoEntrega === 'Recoge') condiciones.push('El cliente recoge el pedido en nuestro local.');
-  else if (cotizacion.direccionEntrega) condiciones.push(`Despacho a: ${cotizacion.direccionEntrega}.`);
+  else if (despacho) {
+    condiciones.push(`Despacho a: ${despacho}.`);
+    if (cotizacion.entregaGratis === true) condiciones.push('Entrega gratis: el municipio de destino está dentro de nuestra cobertura.');
+    if (cotizacion.entregaGratis === false) condiciones.push('El municipio de destino está fuera de la cobertura gratuita: el flete corre por cuenta del cliente.');
+  }
   nota(doc, 'Condiciones comerciales', condiciones);
 
-  pie(doc, 'Documento generado por MiraLlantas. No es una factura electrónica');
+  pie(doc, 'Documento generado por MiraLlantas. No es una factura electrónica', empresa);
   doc.end();
 }
 
-/** Comprobante de una venta registrada (no es factura electrónica). */
-export function enviarPdfVenta(res, { empresa, venta, cliente, lineas }) {
-  const doc = nuevoDocumento(res, `Comprobante-${venta.numero}`);
+/** Arma el comprobante de una venta en `doc` (el que se descarga y el que se envía por correo). */
+function armarPdfVenta(doc, { empresa, venta, cliente, lineas, logo }) {
   const filasDoc = [
     ['Fecha', fechaCorta(venta.fecha)],
     ['Pago', venta.metodoPago === 'Crédito' ? 'Crédito' : 'Contado'],
   ];
   if (venta.cotizacion) filasDoc.push(['Cotización', venta.cotizacion]);
-  encabezado(doc, empresa, { titulo: 'COMPROBANTE DE VENTA', numero: venta.numero, filas: filasDoc });
+  encabezado(doc, empresa, { titulo: 'COMPROBANTE DE VENTA', numero: venta.numero, filas: filasDoc, logo });
   datosCliente(doc, cliente);
   tabla(doc, filasDeLineas(lineas, { enVenta: true }));
 
   const filasTotales = [];
   if (venta.interes > 0) {
     filasTotales.push(['Valor de los productos', pesos(venta.total - venta.interes)]);
-    filasTotales.push(['Interés del crédito', pesos(venta.interes)]);
+    const tasa = venta.interesPorcentaje != null ? ` (${Number(venta.interesPorcentaje).toLocaleString('es-CO')} %)` : '';
+    filasTotales.push([`Interés del crédito${tasa}`, pesos(venta.interes)]);
   }
   if (venta.metodoPago === 'Crédito') {
     filasTotales.push(['Cuota inicial pagada', pesos(venta.cuotaInicial)]);
     filasTotales.push(['Saldo financiado', pesos(venta.total - venta.cuotaInicial)]);
   }
-  filasTotales.push(['TOTAL DE LA VENTA', pesos(venta.total)]);
+  // Mismo valor de siempre (venta.total); solo cambia el nombre de la fila
+  filasTotales.push(['SUBTOTAL', pesos(venta.total)]);
   totales(doc, filasTotales);
 
   const observaciones = [`Estado de la venta: ${venta.estado}. Entrega: ${venta.estadoEntrega}.`];
-  if (venta.estado === 'Anulada') observaciones.unshift('ESTA VENTA FUE ANULADA: el comprobante no tiene validez.');
+  if (venta.estado === 'Anulada') {
+    observaciones.unshift(
+      `ESTA VENTA FUE ANULADA${venta.anuladaEn ? ` el ${fechaCorta(venta.anuladaEn instanceof Date ? venta.anuladaEn.toISOString() : venta.anuladaEn)}` : ''}: el comprobante no tiene validez.`,
+    );
+    if (venta.motivoAnulacion) observaciones.splice(1, 0, `Motivo de la anulación: ${venta.motivoAnulacion}`);
+  }
   observaciones.push('Comprobante interno de la venta. No reemplaza la factura electrónica.');
   nota(doc, 'Observaciones', observaciones);
 
-  pie(doc, 'Documento generado por MiraLlantas');
+  pie(doc, 'Documento generado por MiraLlantas', empresa);
   doc.end();
+}
+
+/** Comprobante de una venta registrada (no es factura electrónica), como descarga. */
+export async function enviarPdfVenta(res, datos) {
+  const nombre = `Comprobante-${datos.venta.numero}`;
+  const logo = await cargarLogo(datos.empresa?.logoUrl);
+  const doc = documentoCarta(nombre);
+  descargar(res, doc, nombre);
+  armarPdfVenta(doc, { ...datos, logo });
+}
+
+/** El mismo comprobante, en bytes (para adjuntarlo al correo del cliente). */
+export async function pdfVentaEnBytes(datos) {
+  const logo = await cargarLogo(datos.empresa?.logoUrl);
+  const doc = documentoCarta(`Comprobante-${datos.venta.numero}`);
+  const bytes = aBuffer(doc);
+  armarPdfVenta(doc, { ...datos, logo });
+  return bytes;
 }
 
 // ---- Comprobante de abono (tirilla) ---------------------------------------------
@@ -302,10 +429,11 @@ const MARGEN_TIRILLA = 12;
  * Comprobante de un abono confirmado, en formato tirilla (80 mm de ancho,
  * como un recibo de caja). Solo con los datos guardados del abono.
  */
-export function enviarPdfAbono(res, { empresa, abono }) {
+export async function enviarPdfAbono(res, { empresa, abono }) {
   const nombre = `Abono-${abono.numero}`;
+  const logo = await cargarLogo(empresa?.logoUrl);
   const doc = new PDFDocument({
-    size: [ANCHO_TIRILLA, 470],
+    size: [ANCHO_TIRILLA, 560],
     margin: MARGEN_TIRILLA,
     info: { Title: nombre },
   });
@@ -330,16 +458,18 @@ export function enviarPdfAbono(res, { empresa, abono }) {
     doc.moveDown(0.2);
   };
 
-  // Empresa (lo que no está registrado no se imprime)
-  centro((empresa?.nombre ?? 'MiraLlantas').toUpperCase(), { tam: 12, negrita: true });
-  for (const linea of [
-    empresa?.razonSocial && empresa.razonSocial !== empresa.nombre ? empresa.razonSocial : null,
-    empresa?.nit ? `NIT ${empresa.nit}` : null,
-    [empresa?.direccion, empresa?.ciudad].filter(Boolean).join(', ') || null,
-    empresa?.telefono ? `Tel. ${empresa.telefono}` : null,
-  ].filter(Boolean)) {
-    centro(linea, { tam: 7, color: COLOR_SUAVE });
+  // Empresa: la misma información que en los demás documentos (lo que no
+  // está registrado no se imprime)
+  if (logo) {
+    try {
+      doc.image(logo, (ANCHO_TIRILLA - 48) / 2, doc.y, { fit: [48, 48] });
+      doc.y += 52;
+    } catch {
+      // Imagen dañada: sale sin logo
+    }
   }
+  centro((empresa?.nombre ?? 'MiraLlantas').toUpperCase(), { tam: 12, negrita: true });
+  for (const linea of lineasEmpresa(empresa)) centro(linea, { tam: 7, color: COLOR_SUAVE });
 
   separador('=');
   centro('COMPROBANTE DE ABONO', { tam: 10, negrita: true, color: COLOR_ACENTO });
@@ -350,14 +480,19 @@ export function enviarPdfAbono(res, { empresa, abono }) {
   if (abono.numeroDocumento) fila('Documento cliente', `${abono.tipoDocumento ?? ''} ${abono.numeroDocumento}`.trim());
   fila('Crédito', abono.credito);
   if (abono.factura) fila('Factura', abono.factura);
-  fila('Método de pago', abono.medioPago);
+  if (abono.medioPago === 'Mixto') {
+    fila('Método de pago', 'Efectivo + transferencia');
+    fila('  En efectivo', pesos(abono.montoEfectivo));
+    fila('  Por transferencia', pesos(abono.montoTransferencia));
+  } else {
+    fila('Método de pago', abono.medioPago);
+  }
 
   separador();
   fila('MONTO ABONADO', pesos(abono.monto), { negrita: true, tam: 10 });
   if (abono.saldoCredito !== undefined && abono.saldoCredito !== null) fila('Saldo del crédito', pesos(abono.saldoCredito));
   separador('=');
 
-  if (empresa?.correo) centro(empresa.correo, { tam: 7, color: COLOR_SUAVE });
   centro('Abono validado por MiraLlantas.', { tam: 7, color: COLOR_SUAVE });
   centro('Comprobante interno. No es factura electrónica.', { tam: 6, color: COLOR_SUAVE });
   doc.end();

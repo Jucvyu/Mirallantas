@@ -89,7 +89,7 @@ describe('La cotización es solo de llantas', () => {
       metodo: 'POST',
       token: luis,
       cuerpo: {
-        direccionEntrega: 'Cra 5 #10-22, Pereira',
+        municipioEntrega: 'Medellín', direccionEntrega: 'Cra 5 #10-22, Pereira',
         lineas: [{ tipo: 'servicio', cantidad: 2, medidas: '275/80 R22.5', descripcion: 'Carcasa sana', fotos: [PNG] }],
       },
     });

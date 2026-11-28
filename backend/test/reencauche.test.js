@@ -15,7 +15,13 @@ const t = {};
 /** Hoy en AAAA-MM-DD (el entorno de pruebas corre en la zona del negocio). */
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
 /** Mañana en Bogotá: desde el portal la revisión se pide con un día de margen. */
-const manana = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(Date.now() + 86_400_000));
+const manana = () => {
+  // Desde mañana, saltando el domingo (no se reciben solicitudes ese día)
+  for (let d = 1; ; d += 1) {
+    const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(Date.now() + d * 86_400_000));
+    if (new Date(`${f}T00:00:00Z`).getUTCDay() !== 0) return f;
+  }
+};
 
 before(async () => {
   e = await levantarEntorno();
@@ -109,6 +115,7 @@ describe('Solicitud y revisión', () => {
     medida: '295/80R22.5',
     cantidad: 3,
     lugar: 'Cliente',
+    municipio: 'Pereira',
     direccion: 'Cra 5 #10-22, Pereira',
     fechaPreferida: manana(),
     notas: 'Son las de tracción del camión.',

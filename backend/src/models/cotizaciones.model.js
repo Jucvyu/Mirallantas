@@ -26,9 +26,11 @@ export const CAMPOS_ETAPA = `
 const COTIZACION = {
   select: `
     c.id, c.numero, c.fecha, c.metodo_pago AS "metodoPago", c.plazo_dias AS "plazoDias",
-    c.subtotal, c.interes, c.total, c.cuota_inicial AS "cuotaInicial",
+    c.subtotal, c.interes, c.interes_porcentaje AS "interesPorcentaje", c.total, c.cuota_inicial AS "cuotaInicial",
     c.cuota_inicial_medio AS "cuotaInicialMedio", c.confirmado,
     c.estado, c.estado_entrega AS "estadoEntrega", c.direccion_entrega AS "direccionEntrega",
+    c.municipio_entrega AS "municipioEntrega", c.barrio_entrega AS "barrioEntrega",
+    c.detalle_entrega AS "detalleEntrega", c.entrega_gratis AS "entregaGratis",
     c.modo_entrega AS "modoEntrega", c.telefono_contacto AS "telefonoContacto",
     c.fecha_requerida AS "fechaRequerida", c.observaciones,
     c.motivo_cancelacion AS "motivoCancelacion", ${CAMPOS_ETAPA},
@@ -66,6 +68,10 @@ export const COLUMNAS = {
   motivoCancelacion: 'motivo_cancelacion',
   proveedorId: 'proveedor_id',
   direccionEntrega: 'direccion_entrega',
+  municipioEntrega: 'municipio_entrega',
+  barrioEntrega: 'barrio_entrega',
+  detalleEntrega: 'detalle_entrega',
+  entregaGratis: 'entrega_gratis',
 };
 
 /** Listado → { filas, total }. `clienteId` limita a las de un cliente. */
@@ -199,8 +205,9 @@ export async function crear(db, c) {
   const { rows } = await db.query(
     `INSERT INTO cotizacion (numero, cliente_id, proveedor_id, metodo_pago, confirmado,
                              direccion_entrega, clave_idempotencia,
-                             modo_entrega, telefono_contacto, fecha_requerida, observaciones)
-     VALUES (siguiente_numero('PED'), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                             modo_entrega, telefono_contacto, fecha_requerida, observaciones,
+                             municipio_entrega, barrio_entrega, detalle_entrega, entrega_gratis)
+     VALUES (siguiente_numero('PED'), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
      RETURNING id, numero`,
     [
       c.clienteId,
@@ -214,6 +221,10 @@ export async function crear(db, c) {
       c.telefonoContacto ?? null,
       c.fechaRequerida ?? null,
       c.observaciones ?? null,
+      c.modoEntrega === 'Recoge' ? null : (c.municipioEntrega ?? null),
+      c.modoEntrega === 'Recoge' ? null : (c.barrioEntrega ?? null),
+      c.modoEntrega === 'Recoge' ? null : (c.detalleEntrega ?? null),
+      c.modoEntrega === 'Recoge' ? null : (c.entregaGratis ?? null),
     ],
   );
   return rows[0];

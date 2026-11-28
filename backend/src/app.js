@@ -6,6 +6,7 @@ import { config } from './config.js';
 import { query } from './db.js';
 import { HttpError, manejadorErrores } from './errores.js';
 import { limpiarImagenes } from './utils/limpiezaImagenes.js';
+import { procesarEnvios } from './utils/envioComprobantes.js';
 import { avisarCambio, debeAvisar, recursoDe } from './utils/tiempoReal.js';
 import { idDeSesion } from './middleware/auth.js';
 import { limitePeticiones } from './middleware/limitePeticiones.js';
@@ -28,6 +29,7 @@ import { rutasCompras } from './routes/compras.routes.js';
 import { rutasCotizaciones } from './routes/cotizaciones.routes.js';
 import { rutasDashboard } from './routes/dashboard.routes.js';
 import { rutasEmpresa } from './routes/empresa.routes.js';
+import { rutasConfiguracion } from './routes/configuracion.routes.js';
 import { rutasCatalogo } from './routes/catalogo.routes.js';
 import { rutasModelos } from './routes/modelos.routes.js';
 import { rutasNotificaciones } from './routes/notificaciones.routes.js';
@@ -101,6 +103,9 @@ export function crearApp() {
     if (req.method !== 'GET') {
       res.on('finish', () => {
         if (res.statusCode < 400) limpiarImagenes();
+        // Una venta pudo quedar completada: su comprobante sale por correo ya
+        // (en pruebas se llama a mano para controlar cuándo corre)
+        if (res.statusCode < 400 && !config.esPrueba) procesarEnvios();
         if (debeAvisar(req, res)) avisarCambio(recursoDe(req.originalUrl));
       });
     }
@@ -117,6 +122,7 @@ export function crearApp() {
   app.use('/api/auth', rutasAuth);
   app.use('/api/referencias', rutasReferencias);
   app.use('/api/empresa', rutasEmpresa);
+  app.use('/api/configuracion', rutasConfiguracion);
   app.use('/api/roles', rutasRoles);
   app.use('/api/usuarios', rutasUsuarios);
   app.use('/api/dashboard', rutasDashboard);

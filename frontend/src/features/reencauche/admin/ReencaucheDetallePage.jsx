@@ -1,3 +1,6 @@
+import SelectorFecha from '../../../components/base/SelectorFecha';
+import { textoDireccion } from '../../../utils/direcciones';
+import { esDomingo } from '../../../utils/formato';
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, CalendarClock, CalendarDays, IdCard, Mail, MapPin, Phone, UserRound } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
@@ -42,25 +45,23 @@ function Dato({ etiqueta, children }) {
 
 /** Agendar (o cambiar) la fecha de la revisión, sin abrir otra ventana. */
 function Agenda({ solicitud, onGuardar }) {
-  const [fecha, setFecha] = useState(solicitud.fechaRevision ?? (solicitud.fechaPreferida >= hoyISO() ? solicitud.fechaPreferida : hoyISO()));
+  const sugerida = solicitud.fechaRevision ?? (solicitud.fechaPreferida >= hoyISO() ? solicitud.fechaPreferida : hoyISO());
+  // Los domingos no se atiende: si la sugerida cae en domingo, se deja vacía para elegir
+  const [fecha, setFecha] = useState(esDomingo(sugerida) ? '' : sugerida);
   const { enviando, errorEnvio, enviar } = useEnvio();
   const agendada = solicitud.estado === 'Agendada' || solicitud.estado === 'Por confirmar';
   return (
     <div className="space-y-2">
-      <label className="block">
-        <span className={LABEL}>{agendada ? 'Cambiar la fecha' : 'Fecha de la revisión'}</span>
+      <div>
+        <label htmlFor="agenda-fecha" className={LABEL}>
+          {agendada ? 'Cambiar la fecha' : 'Fecha de la revisión'}
+        </label>
         <span className="mb-1.5 block text-xs text-slate-400">
-          Si no es el {fechaCorta(solicitud.fechaPreferida)} (lo que pidió), el cliente debe confirmarla.
+          Si no es el {fechaCorta(solicitud.fechaPreferida)} (lo que pidió), el cliente debe confirmarla. Los domingos no se
+          agendan revisiones.
         </span>
-        <input
-          type="date"
-          value={fecha}
-          min={hoyISO()}
-          max={fechaMaxima()}
-          onChange={(e) => setFecha(e.target.value)}
-          className={`${INPUT} ${BORDER_OK}`}
-        />
-      </label>
+        <SelectorFecha id="agenda-fecha" value={fecha} min={hoyISO()} max={fechaMaxima()} sinDomingos onChange={setFecha} />
+      </div>
       <AvisoError mensaje={errorEnvio} />
       <button
         type="button"
@@ -418,7 +419,12 @@ export default function ReencaucheDetallePage() {
               <Dato etiqueta="Dirección del cliente">
                 <span className="flex items-start gap-1.5">
                   <MapPin size={14} className="mt-0.5 shrink-0 text-slate-400" />
-                  {s.direccionCliente || '—'}
+                  {textoDireccion({
+                    direccion: s.direccionCliente,
+                    barrio: s.barrioCliente,
+                    municipio: s.municipioCliente,
+                    detalle: s.detalleDireccionCliente,
+                  }) || '—'}
                 </span>
               </Dato>
               <Dato etiqueta="Pedida el">{fechaCorta(s.creadoEn)}</Dato>
@@ -437,7 +443,9 @@ export default function ReencaucheDetallePage() {
               <Dato etiqueta="Revisión (gratis)">
                 <span className="flex items-start gap-1.5">
                   <MapPin size={14} className="mt-0.5 shrink-0 text-slate-400" />
-                  {s.lugar === 'Local' ? 'En el local' : s.direccion}
+                  {s.lugar === 'Local'
+                    ? 'En el local'
+                    : textoDireccion({ direccion: s.direccion, barrio: s.barrio, municipio: s.municipio, detalle: s.direccionDetalle })}
                 </span>
               </Dato>
               <Dato etiqueta={s.fechaRevision ? (s.estado === 'Por confirmar' ? 'Fecha propuesta (por confirmar)' : 'Fecha agendada') : 'Fecha que prefiere'}>

@@ -109,20 +109,86 @@ async function excel({ secciones }) {
 
 // ---- PDF ------------------------------------------------------------------
 
-async function pdf({ titulo, secciones }) {
+/**
+ * Datos de la empresa en líneas, los mismos (y en el mismo orden) que en los
+ * PDF que arma la API: lo que no está registrado no se imprime.
+ */
+export function lineasEmpresa(empresa) {
+  if (!empresa) return [];
+  const ubicacion = [empresa.municipio ?? empresa.ciudad, empresa.departamento].filter(Boolean).join(', ');
+  return [
+    empresa.razonSocial && empresa.razonSocial !== empresa.nombre ? empresa.razonSocial : null,
+    empresa.nit ? `NIT ${empresa.nit}` : null,
+    [empresa.direccion, ubicacion].filter(Boolean).join(' · ') || null,
+    [empresa.telefono ? `Tel. ${empresa.telefono}` : null, empresa.whatsapp ? `WhatsApp ${empresa.whatsapp}` : null]
+      .filter(Boolean)
+      .join(' · ') || null,
+    empresa.correo || null,
+    empresa.infoAdicional || null,
+  ].filter(Boolean);
+}
+
+/**
+ * Plantilla común de los PDF del navegador (exportaciones y ficha técnica):
+ * encabezado con la empresa a la izquierda y el documento a la derecha, y una
+ * línea ámbar. Devuelve la altura donde sigue el contenido.
+ */
+export function encabezadoPdf(doc, empresa, { titulo, subtitulo }) {
+  const ancho = doc.internal.pageSize.getWidth();
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.setTextColor(15, 23, 42);
+  doc.text(empresa?.nombre || 'MiraLlantas', 40, 44);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  let y = 58;
+  for (const linea of lineasEmpresa(empresa)) {
+    doc.text(linea, 40, y, { maxWidth: ancho * 0.55 });
+    y += 11;
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(180, 120, 0);
+  doc.text(texto(titulo).toUpperCase(), ancho - 40, 44, { align: 'right', maxWidth: ancho * 0.38 });
+  if (subtitulo) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text(subtitulo, ancho - 40, 58, { align: 'right' });
+  }
+  y = Math.max(y, 66) + 4;
+  doc.setDrawColor(245, 158, 11);
+  doc.setLineWidth(1.5);
+  doc.line(40, y, ancho - 40, y);
+  doc.setTextColor(30);
+  return y + 14;
+}
+
+/** Pie común: contacto de la empresa y número de página. */
+export function piePdf(doc, empresa, aviso = 'Documento generado por MiraLlantas') {
+  const paginas = doc.getNumberOfPages();
+  const ancho = doc.internal.pageSize.getWidth();
+  const alto = doc.internal.pageSize.getHeight();
+  const contacto = [empresa?.nombre, empresa?.telefono, empresa?.whatsapp ? `WhatsApp ${empresa.whatsapp}` : null, empresa?.correo]
+    .filter(Boolean)
+    .join(' · ');
+  for (let i = 1; i <= paginas; i += 1) {
+    doc.setPage(i);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(120);
+    if (contacto) doc.text(contacto, ancho / 2, alto - 28, { align: 'center' });
+    doc.text(`${aviso} · Página ${i} de ${paginas}`, ancho / 2, alto - 18, { align: 'center' });
+  }
+}
+
+async function pdf({ titulo, secciones, empresa }) {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const muchasColumnas = secciones.some((s) => s.columnas.length > 5);
   const doc = new jsPDF({ orientation: muchasColumnas ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.text(`MiraLlantas · ${texto(titulo)}`, 40, 44);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(100);
-  doc.text(`Generado el ${new Date().toLocaleString('es-CO')}`, 40, 60);
-
-  let y = 76;
+  let y = encabezadoPdf(doc, empresa, { titulo, subtitulo: `Generado el ${new Date().toLocaleString('es-CO')}` });
   for (const { titulo: subtitulo, columnas, filas } of secciones) {
     if (secciones.length > 1) {
       doc.setFont('helvetica', 'bold');
@@ -142,6 +208,7 @@ async function pdf({ titulo, secciones }) {
     });
     y = doc.lastAutoTable.finalY + 24;
   }
+  piePdf(doc, empresa);
   return doc.output('blob');
 }
 

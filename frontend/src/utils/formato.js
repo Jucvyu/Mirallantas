@@ -51,3 +51,12 @@ export function fechaISO(valor, { conHora = false } = {}) {
   const fecha = `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
   return conHora ? `${fecha} ${dos(d.getHours())}:${dos(d.getMinutes())}` : fecha;
 }
+
+/** ¿La fecha AAAA-MM-DD cae en domingo? (los domingos no se reciben solicitudes) */
+export function esDomingo(iso) {
+  if (!iso) return false;
+  return new Date(`${String(iso).slice(0, 10)}T12:00:00Z`).getUTCDay() === 0;
+}
+
+/** Mensaje para cuando eligen un domingo (el mismo de la API). */
+export const MENSAJE_DOMINGO = 'Los domingos no recibimos solicitudes: elige otro día.';

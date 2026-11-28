@@ -17,6 +17,7 @@ import {
   Package,
   PanelLeft,
   Scale,
+  Settings,
   Receipt,
   Shield,
   ShoppingBag,
@@ -43,6 +44,7 @@ const SECTIONS = [
     items: [
       { to: '/admin/roles', label: 'Roles y permisos', icon: Shield },
       { to: '/admin/usuarios', label: 'Usuarios', icon: Users },
+      { to: '/admin/empresa', label: 'Empresa', icon: Settings },
     ],
   },
   {

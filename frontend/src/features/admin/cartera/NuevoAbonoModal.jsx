@@ -33,8 +33,15 @@ import Skeleton from '../../../components/base/Skeleton';
  *
  * Al guardar, la API registra el abono como confirmado y resta el saldo en
  * la misma operación (si algo falla, no queda ninguno de los dos). El monto
- * no puede superar el saldo; el pantallazo es obligatorio en transferencia.
+ * no puede superar el saldo.
+ *
+ * Si el cliente tiene una sola factura pendiente, se elige sola. El pago
+ * puede ser mixto (efectivo + transferencia): las dos partes deben sumar el
+ * total. El comprobante de la transferencia es opcional para el asesor.
  */
+
+/** Opción del pago mixto en la lista de métodos (la API lo recibe como "Mixto"). */
+const MIXTO = 'Efectivo + transferencia';
 export default function NuevoAbonoModal({ creditoFijo = null, onSubmit, onClose }) {
   // Una clave por formulario abierto: si el envío se repite, no se duplica el abono
   const [claveIdempotencia] = useState(nuevaClaveIdempotencia);
@@ -49,6 +56,9 @@ export default function NuevoAbonoModal({ creditoFijo = null, onSubmit, onClose 
   const archivo = useRef(null);
   const [monto, setMonto] = useState('');
   const [metodo, setMetodo] = useState('');
+  // Pago mixto: cuánto fue en efectivo y cuánto por transferencia
+  const [efectivo, setEfectivo] = useState('');
+  const [transferencia, setTransferencia] = useState('');
   const [errorArchivo, setErrorArchivo] = useState('');
   // Se avisa cuando el monto se recortó solo por superar el saldo
   const [recortado, setRecortado] = useState(false);
@@ -60,13 +70,18 @@ export default function NuevoAbonoModal({ creditoFijo = null, onSubmit, onClose 
     let vigente = true;
     abonosService
       .facturas(clienteId)
-      .then((filas) => vigente && setFacturas(filas))
+      .then((filas) => {
+        if (!vigente) return;
+        setFacturas(filas);
+        // Una sola factura pendiente: se elige sola
+        if (filas.length === 1 && !creditoFijo) setFacturaNumero(filas[0].numero);
+      })
       .catch((e) => vigente && setErrorFacturas(e.message))
       .finally(() => vigente && setCargandoFacturas(false));
     return () => {
       vigente = false;
     };
-  }, [clienteId]);
+  }, [clienteId, creditoFijo]);
 
   const factura = facturas.find((f) => f.numero === facturaNumero) ?? null;
   const opcionesFactura = useMemo(
@@ -90,9 +105,12 @@ export default function NuevoAbonoModal({ creditoFijo = null, onSubmit, onClose 
     if (pagoTotalObligatorio) setMonto(formatoMiles(String(saldoActual)));
   }, [pagoTotalObligatorio, saldoActual]);
 
-  // El pantallazo solo tiene sentido en transferencia: el efectivo se paga
-  // en el local y la tarjeta deja su propio recibo.
-  const requiereComprobante = metodo === 'Transferencia';
+  const esMixto = metodo === MIXTO;
+  const valorEfectivo = parseCOP(efectivo);
+  const valorTransferencia = parseCOP(transferencia);
+  // El pantallazo solo tiene sentido si hubo transferencia (sola o en el
+  // mixto). Es opcional: el asesor ya vio el pago.
+  const conTransferencia = metodo === 'Transferencia' || (esMixto && valorTransferencia > 0);
 
   const cargarComprobante = (e) => {
     const file = e.target.files?.[0];
@@ -135,10 +153,31 @@ export default function NuevoAbonoModal({ creditoFijo = null, onSubmit, onClose 
     if (!factura) next.factura = 'Selecciona la factura que se está pagando';
     if (!valor) next.monto = 'Indica el monto pagado';
     if (!metodo) next.metodo = 'Selecciona el método de pago';
-    if (requiereComprobante && !comprobante) next.comprobante = 'Adjunta el comprobante del pago';
+    if (esMixto) {
+      if (!valorEfectivo) next.efectivo = 'Indica cuánto se pagó en efectivo';
+      if (!valorTransferencia) next.transferencia = 'Indica cuánto se pagó por transferencia';
+      if (valorEfectivo && valorTransferencia && valorEfectivo + valorTransferencia !== valor) {
+        next.transferencia = `El efectivo y la transferencia suman ${formatCOP(valorEfectivo + valorTransferencia)}: deben sumar el total del abono (${formatCOP(valor)}).`;
+      }
+    }
     if (errorArchivo) next.comprobante = errorArchivo;
     return next;
   });
+
+  /** Una parte del pago mixto: si el total ya está escrito, la otra se completa sola. */
+  const escribirParte = (parte, texto) => {
+    const limpio = formatoMiles(texto);
+    const otra = Math.max(0, valor - parseCOP(limpio));
+    if (parte === 'efectivo') {
+      setEfectivo(limpio);
+      if (valor && parseCOP(limpio) <= valor) setTransferencia(otra ? formatoMiles(String(otra)) : '');
+    } else {
+      setTransferencia(limpio);
+      if (valor && parseCOP(limpio) <= valor) setEfectivo(otra ? formatoMiles(String(otra)) : '');
+    }
+    tocar('efectivo');
+    tocar('transferencia');
+  };
 
   const guardar = (close) => {
     if (!validar()) return;
@@ -147,8 +186,9 @@ export default function NuevoAbonoModal({ creditoFijo = null, onSubmit, onClose 
     const datos = {
       factura: factura.numero,
       monto: valor,
-      medioPago: metodo,
-      comprobante: requiereComprobante ? comprobante : null,
+      medioPago: esMixto ? 'Mixto' : metodo,
+      ...(esMixto ? { montoEfectivo: valorEfectivo, montoTransferencia: valorTransferencia } : {}),
+      comprobante: conTransferencia ? comprobante || null : null,
       claveIdempotencia,
     };
     enviar(() => onSubmit(datos), close);
@@ -320,10 +360,12 @@ export default function NuevoAbonoModal({ creditoFijo = null, onSubmit, onClose 
               <SelectCampo
                 id="ab-metodo"
                 value={metodo}
-                options={mediosPago}
+                options={[...mediosPago, MIXTO]}
                 error={Boolean(errores.metodo)}
                 onChange={(m) => {
                   setMetodo(m);
+                  // Al pasar a mixto con el total escrito, todo arranca en efectivo
+                  if (m === MIXTO && valor && !efectivo && !transferencia) setEfectivo(formatoMiles(String(valor)));
                   tocar('metodo');
                 }}
               />
@@ -331,11 +373,43 @@ export default function NuevoAbonoModal({ creditoFijo = null, onSubmit, onClose 
             </div>
           </div>
 
-          {/* ---- Comprobante de pago ---- */}
-          {requiereComprobante && (
+          {/* ---- Pago mixto: cuánto por cada medio ---- */}
+          {esMixto && (
+            <div className="mt-4 grid grid-cols-1 gap-4 rounded-xl border border-slate-200 p-4 dark:border-white/10 sm:grid-cols-2">
+              {[
+                { clave: 'efectivo', etiqueta: 'Valor en efectivo (COP)', valorCampo: efectivo },
+                { clave: 'transferencia', etiqueta: 'Valor por transferencia (COP)', valorCampo: transferencia },
+              ].map((p) => (
+                <div key={p.clave}>
+                  <label htmlFor={`ab-${p.clave}`} className={LABEL}>
+                    {p.etiqueta} <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-slate-400">$</span>
+                    <input
+                      id={`ab-${p.clave}`}
+                      inputMode="numeric"
+                      value={p.valorCampo}
+                      onChange={(e) => escribirParte(p.clave, e.target.value)}
+                      placeholder="0"
+                      className={`${CAMPO} ${errores[p.clave] ? BORDE_ERR : BORDE_OK} pl-8`}
+                    />
+                  </div>
+                  {errores[p.clave] && <p className="mt-1 text-xs font-medium text-red-500">{errores[p.clave]}</p>}
+                </div>
+              ))}
+              <p className="text-xs text-slate-500 dark:text-slate-400 sm:col-span-2">
+                Suma: <strong className="tabular-nums">{formatCOP(valorEfectivo + valorTransferencia)}</strong> de{' '}
+                <strong className="tabular-nums">{formatCOP(valor)}</strong>
+              </p>
+            </div>
+          )}
+
+          {/* ---- Comprobante de la transferencia (opcional) ---- */}
+          {conTransferencia && (
             <div className="mt-4">
               <span className={LABEL}>
-                Comprobante de pago <span className="text-red-500">*</span>
+                Comprobante de la transferencia <span className="font-normal text-slate-400">(opcional)</span>
               </span>
               {comprobante ? (
                 <div className="relative overflow-hidden rounded-xl border border-slate-200 dark:border-white/10">
@@ -366,7 +440,7 @@ export default function NuevoAbonoModal({ creditoFijo = null, onSubmit, onClose 
                 <p className="mt-1 text-xs font-medium text-red-500">{errores.comprobante}</p>
               ) : (
                 <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-                  Hay que validarlo antes de confirmar el abono.
+                  Queda guardado con el abono y se puede consultar después.
                 </p>
               )}
             </div>

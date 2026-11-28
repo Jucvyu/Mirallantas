@@ -9,7 +9,7 @@ export const PNG =
 
 /** Cuerpo de una solicitud de cotización. */
 export const solicitud = (lineas, extra = {}) => ({
-  direccionEntrega: 'Cra 5 #10-22, Pereira',
+  municipioEntrega: 'Medellín', direccionEntrega: 'Cra 5 #10-22, Pereira',
   lineas,
   ...extra,
 });

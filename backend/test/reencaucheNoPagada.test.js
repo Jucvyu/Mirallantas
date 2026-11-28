@@ -12,7 +12,13 @@ import { levantarEntorno } from './entorno.js';
 
 let e;
 const t = {};
-const manana = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(Date.now() + 86_400_000));
+const manana = () => {
+  // Desde mañana, saltando el domingo (no se reciben solicitudes ese día)
+  for (let d = 1; ; d += 1) {
+    const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(Date.now() + d * 86_400_000));
+    if (new Date(`${f}T00:00:00Z`).getUTCDay() !== 0) return f;
+  }
+};
 
 const post = (ruta, cuerpo, token = t.admin) => e.api(ruta, { metodo: 'POST', token, cuerpo });
 
@@ -90,13 +96,13 @@ describe('El asesor la marca "No pagada"', () => {
 
 describe('Un cliente la pide', () => {
   test('solo se pide una unidad', async () => {
-    const r = await post('/cotizaciones', { direccionEntrega: 'Cra 5 #10-22', lineas: [{ tipo: 'producto', productoId: t.producto.id, cantidad: 2 }] }, t.maria);
+    const r = await post('/cotizaciones', { municipioEntrega: 'Medellín', direccionEntrega: 'Cra 5 #10-22', lineas: [{ tipo: 'producto', productoId: t.producto.id, cantidad: 2 }] }, t.maria);
     assert.equal(r.estado, 422);
     assert.match(r.cuerpo.error, /una sola unidad/);
   });
 
   test('con precio fijo la cotización sale emitida, y la llanta queda apartada', async () => {
-    const r = await post('/cotizaciones', { direccionEntrega: 'Cra 5 #10-22', lineas: [{ tipo: 'producto', productoId: t.producto.id, cantidad: 1 }] }, t.maria);
+    const r = await post('/cotizaciones', { municipioEntrega: 'Medellín', direccionEntrega: 'Cra 5 #10-22', lineas: [{ tipo: 'producto', productoId: t.producto.id, cantidad: 1 }] }, t.maria);
     assert.equal(r.estado, 201, JSON.stringify(r.cuerpo));
     t.cotizacion = r.cuerpo.datos.numero;
     const c = (await e.api(`/cotizaciones/${t.cotizacion}`, { token: t.admin })).cuerpo.datos;
@@ -106,7 +112,7 @@ describe('Un cliente la pide', () => {
     // Otro cliente ya no la ve ni la puede pedir
     const portal = (await e.api('/productos?porPagina=100', { token: t.luis })).cuerpo.datos;
     assert.ok(!portal.some((x) => x.id === t.producto.id));
-    const otro = await post('/cotizaciones', { direccionEntrega: 'Cl 1', lineas: [{ tipo: 'producto', productoId: t.producto.id, cantidad: 1 }] }, t.luis);
+    const otro = await post('/cotizaciones', { municipioEntrega: 'Medellín', direccionEntrega: 'Cl 1', lineas: [{ tipo: 'producto', productoId: t.producto.id, cantidad: 1 }] }, t.luis);
     assert.equal(otro.estado, 422);
     assert.match(otro.cuerpo.error, /ya no está disponible/);
   });

@@ -70,6 +70,10 @@ export const esquemaCliente = z.object({
   numeroDocumento,
   nombreCompleto: nombrePersona(80),
   ...contactoOpcional,
+  // Dirección por partes (la `direccion` de contactoOpcional es la calle y el número)
+  municipio: textoOpcional(60),
+  barrio: textoOpcional(60),
+  direccionDetalle: textoOpcional(120),
   ...activo,
 });
 

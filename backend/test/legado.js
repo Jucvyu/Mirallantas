@@ -56,7 +56,7 @@ export async function cotizacionSoloServicioLegado(e, correoCliente, servicio) {
     clienteId: await clienteDe(e, correoCliente),
     metodoPago: 'Contado',
     confirmado: true,
-    direccionEntrega: 'Cra 5 #10-22, Pereira',
+    municipioEntrega: 'Medellín', direccionEntrega: 'Cra 5 #10-22, Pereira',
   });
   const solicitud = await agregarServicioLegado(e, numero, servicio);
   return { numero, solicitud };

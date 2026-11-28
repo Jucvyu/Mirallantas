@@ -111,6 +111,9 @@ function textoParaExportar(row, col) {
  *   formValidate: (values) => ({ campo: 'mensaje' }) reglas entre campos
  *   formInitialValues: valores con los que abre el formulario de "Nuevo"
  *   exportable, canView / canEdit / canDelete, entityGender, titleKey
+ *   exportarExtra: (filas) => [{ titulo, columnas, filas }] hojas extra del
+ *   archivo exportado (las filas ya vienen con la búsqueda y los filtros)
+ *   columns[].soloExportar: la columna no se pinta, solo se exporta
  *   (canEdit y canDelete también aceptan una función (row) => boolean para
  *   bloquear filas concretas, p. ej. el rol Administrador)
  *   canChangeStatus: (row) => boolean — si es false, el estado de esa fila
@@ -122,7 +125,7 @@ function textoParaExportar(row, col) {
  * arreglo y la fila entra si coincide con cualquiera de las marcadas.
  */
 export default function DataTable({
-  columns,
+  columns: todasLasColumnas,
   data = [],
   cargando = false,
   error = '',
@@ -160,7 +163,10 @@ export default function DataTable({
   rowClassName,
   expandir,
   entityGender,
+  exportarExtra,
 }) {
+  // Las columnas `soloExportar` no se pintan: solo salen en el archivo exportado
+  const columns = useMemo(() => todasLasColumnas.filter((c) => !c.soloExportar), [todasLasColumnas]);
   // Las opciones de los filtros pueden venir de las listas del sistema
   useReferencias();
   const femenino = entityGender ? entityGender === 'f' : esFemenino(entityName);
@@ -540,9 +546,11 @@ export default function DataTable({
             secciones: [
               {
                 titulo: title ?? entityName,
-                columnas: columns.map((col) => col.label),
-                filas: filtered.map((row) => columns.map((col) => textoParaExportar(row, col))),
+                columnas: todasLasColumnas.map((col) => col.label),
+                filas: filtered.map((row) => todasLasColumnas.map((col) => textoParaExportar(row, col))),
               },
+              // Hojas adicionales (p. ej. el resumen de Ventas), con las mismas filas filtradas
+              ...(exportarExtra?.(filtered) ?? []),
             ],
           })}
           onClose={() => setDialog(null)}

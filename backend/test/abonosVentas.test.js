@@ -121,7 +121,8 @@ describe('Los abonos confirmados cuentan como ventas', () => {
     assert.equal(creada.estado, 201, JSON.stringify(creada.cuerpo));
     assert.equal((await patch(`/solicitudes-credito/${creada.cuerpo.datos.numero}`, { estado: 'Aprobada' })).estado, 200);
 
-    const [factura] = (await e.api('/abonos/facturas', { token: t.admin })).cuerpo.datos.filter((f) => f.saldoPendiente === 200000);
+    // Al monto pedido se le suma el interés configurado (3,3 % por defecto)
+    const [factura] = (await e.api('/abonos/facturas', { token: t.admin })).cuerpo.datos.filter((f) => f.saldoPendiente === 206600);
     assert.ok(factura, 'la venta del crédito admite abonos del asesor');
     assert.equal(factura.total, 0);
 

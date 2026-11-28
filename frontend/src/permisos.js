@@ -11,6 +11,8 @@ export const MODULOS_ADMIN = [
   { ruta: '/admin', permiso: 'Dashboard' },
   { ruta: '/admin/roles', permiso: 'Roles' },
   { ruta: '/admin/usuarios', permiso: 'Usuarios' },
+  // Configuración de la empresa: exige ser Administrador (Usuarios está en MODULOS_SOLO_ADMIN)
+  { ruta: '/admin/empresa', permiso: 'Usuarios' },
   { ruta: '/admin/productos', permiso: 'Productos' },
   { ruta: '/admin/categorias', permiso: 'Categorías' },
   { ruta: '/admin/marcas', permiso: 'Marcas' },

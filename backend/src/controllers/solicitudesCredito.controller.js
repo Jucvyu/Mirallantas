@@ -2,6 +2,7 @@ import { enTransaccion } from '../db.js';
 import { HttpError } from '../errores.js';
 import { clienteDeSesion } from '../middleware/auth.js';
 import * as cotizacionesModel from '../models/cotizaciones.model.js';
+import * as configuracionModel from '../models/configuracion.model.js';
 import * as creditosModel from '../models/creditos.model.js';
 import * as notificaciones from '../models/notificaciones.model.js';
 import { POOL } from '../models/listado.model.js';
@@ -65,6 +66,7 @@ export async function obtener(req, res) {
     detalle = await cotizacionesModel.lineas(cotizacion.id);
     solicitud.metodoPago = cotizacion.metodoPago;
     solicitud.interes = cotizacion.interes;
+    solicitud.interesPorcentaje = cotizacion.interesPorcentaje;
     solicitud.subtotal = cotizacion.subtotal;
   }
   enviarDato(res, { ...solicitud, detalle });
@@ -85,6 +87,8 @@ async function aprobarDeCotizacion(db, solicitud) {
     cotizacionId: cotizacion.id,
     montoTotal: cotizacion.total,
     plazoDias: cotizacion.plazo_dias,
+    // El porcentaje con el que se calculó el interés de la cotización
+    interesPorcentaje: cotizacion.interes_porcentaje,
     // Con cuota inicial, el crédito empieza cuando se pague
     iniciado: !(cotizacion.cuota_inicial > 0),
   });
@@ -122,10 +126,13 @@ export async function revisar(req, res) {
       if (solicitud.cotizacion_id) {
         cotizacion = await aprobarDeCotizacion(db, solicitud);
       } else {
+        // Crédito suelto: al monto pedido se le suma el interés configurado hoy
+        const porcentaje = await configuracionModel.interesCredito(db);
         const creditoNumero = await creditosModel.crear(db, {
           clienteId: solicitud.cliente_id,
-          montoTotal: solicitud.monto,
+          montoTotal: solicitud.monto + Math.round((solicitud.monto * porcentaje) / 100),
           plazoDias: solicitud.plazo_dias,
+          interesPorcentaje: porcentaje,
         });
         // Sin cotización no nacería venta: sus abonos también deben contar como ventas
         await ventasModel.crearDeCredito(db, { creditoNumero, clienteId: solicitud.cliente_id });

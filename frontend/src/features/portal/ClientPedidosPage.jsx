@@ -1,3 +1,4 @@
+import { direccionDeEntrega } from '../../utils/direcciones';
 import { useMemo, useState } from 'react';
 import {
   Ban,
@@ -342,12 +343,12 @@ export default function ClientPedidosPage() {
               </p>
               {/* Una sola línea (la dirección completa queda en el título) */}
               <p
-                title={c.direccionEntrega}
+                title={direccionDeEntrega(c)}
                 className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400"
               >
                 <MapPin size={13} className="shrink-0" />
                 <span className="truncate">
-                  {c.modoEntrega === 'Recoge' ? 'Recoges en nuestro local' : c.direccionEntrega || 'Sin dirección'}
+                  {c.modoEntrega === 'Recoge' ? 'Recoges en nuestro local' : direccionDeEntrega(c) || 'Sin dirección'}
                 </span>
               </p>
 
