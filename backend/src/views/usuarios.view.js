@@ -18,6 +18,9 @@ export function usuarioPublico(u) {
     foto: u.foto_url,
     // Solo las cuentas del portal tienen dirección (la de su ficha de cliente)
     direccion: u.direccion ?? null,
+    municipio: u.municipio ?? null,
+    barrio: u.barrio ?? null,
+    direccionDetalle: u.direccion_detalle ?? null,
     rol: u.rol,
     permisos: u.permisos,
     // Nivel 3: acciones negadas en cada módulo { Clientes: ['crear', 'eliminar'] }

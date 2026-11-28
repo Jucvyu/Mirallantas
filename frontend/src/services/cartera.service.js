@@ -74,10 +74,10 @@ export const abonosService = {
    * el saldo en la misma operación. La clave evita duplicarlo si el envío
    * se repite.
    */
-  async crear({ factura, monto, medioPago, comprobante, claveIdempotencia }) {
+  async crear({ factura, monto, medioPago, montoEfectivo, montoTransferencia, comprobante, claveIdempotencia }) {
     const { datos } = await api('/abonos', {
       metodo: 'POST',
-      cuerpo: { factura, monto, medioPago, comprobante: comprobante || null },
+      cuerpo: { factura, monto, medioPago, montoEfectivo, montoTransferencia, comprobante: comprobante || null },
       cabecerasExtra: conClave(claveIdempotencia),
     });
     return datos;

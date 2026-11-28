@@ -11,8 +11,11 @@ import { levantarEntorno } from './entorno.js';
 let e;
 const t = {};
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
-const enDias = (n) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(Date.now() + n * 86_400_000));
+const enDias = (n) => {
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(Date.now() + n * 86_400_000));
+  // Un domingo no se puede pedir: se corre al lunes
+  return new Date(`${f}T00:00:00Z`).getUTCDay() === 0 ? enDias(n + 1) : f;
+};
 
 const solicitar = (cuerpo) => e.api('/cotizaciones', { metodo: 'POST', token: t.maria, cuerpo });
 const linea = () => [{ tipo: 'producto', productoId: 1, cantidad: 2 }];
@@ -46,7 +49,7 @@ describe('Solicitud de cotización: entrega y contacto', () => {
   });
 
   test('el despacho sigue igual que antes: con su dirección', async () => {
-    const r = await solicitar({ direccionEntrega: 'Calle 50 #45-12, Medellín', lineas: linea() });
+    const r = await solicitar({ municipioEntrega: 'Medellín', direccionEntrega: 'Calle 50 #45-12, Medellín', lineas: linea() });
     assert.equal(r.estado, 201, JSON.stringify(r.cuerpo));
     const c = (await e.api(`/cotizaciones/${r.cuerpo.datos.numero}`, { token: t.admin })).cuerpo.datos;
     assert.equal(c.modoEntrega, 'Despacho');

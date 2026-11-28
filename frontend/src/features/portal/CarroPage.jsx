@@ -3,15 +3,18 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Disc3, FilePlus2, Minus, Plus, ShoppingCart, Store, Trash2, Truck } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 import AvisoError from '../../components/base/AvisoError';
+import CamposDireccion from '../../components/base/CamposDireccion';
+import SelectorFecha from '../../components/base/SelectorFecha';
 import TireThumb from '../../components/base/TireThumb';
 import { BORDER_ERR, BORDER_OK, INPUT, LABEL, soloDigitos } from '../../components/base/formStyles';
-import { WHATSAPP_EMPRESA } from '../../config';
+import { useConfiguracionPublica } from '../../hooks/useConfiguracionPublica';
 import { useAuth } from '../../context/AuthContext';
 import { CANTIDAD_MAXIMA, useCart } from '../../context/CartContext';
 import { usePortal } from '../../context/PortalContext';
 import { useEnvio } from '../../hooks/useEnvio';
 import { cotizacionesService, nuevaClaveIdempotencia } from '../../services';
-import { hoyISO } from '../../utils/formato';
+import { esDomingo, hoyISO, MENSAJE_DOMINGO } from '../../utils/formato';
+import { erroresDireccion, textoDireccion } from '../../utils/direcciones';
 import { errorTelefono } from '../../utils/validaciones';
 import { enlaceWhatsApp, mensajeCotizacion } from '../../utils/whatsapp';
 import CotizacionEnviadaModal from './CotizacionEnviadaModal';
@@ -87,6 +90,7 @@ export default function CarroPage() {
   const { usuario } = useAuth();
   const { recargar } = usePortal();
   const { enviando, errorEnvio, enviar } = useEnvio();
+  const { whatsapp } = useConfiguracionPublica();
 
   const [enviada, setEnviada] = useState(null);
   const [claveIdempotencia, setClaveIdempotencia] = useState(nuevaClaveIdempotencia);
@@ -95,7 +99,13 @@ export default function CarroPage() {
   const [tocados, setTocados] = useState(() => new Set());
   const [datos, setDatos] = useState(() => ({
     modoEntrega: DESPACHO,
-    direccion: usuario.direccion ?? '',
+    // Por defecto, la dirección del perfil (por partes)
+    direccion: {
+      municipio: usuario.municipio ?? '',
+      barrio: usuario.barrio ?? '',
+      direccion: usuario.direccion ?? '',
+      detalle: usuario.direccionDetalle ?? '',
+    },
     telefono: usuario.telefono ?? '',
     fechaRequerida: '',
     observaciones: '',
@@ -107,17 +117,20 @@ export default function CarroPage() {
   const tocar = (campo) => setTocados((t) => new Set(t).add(campo));
 
   // ---- Validación ---------------------------------------------------------
-  const direccion = datos.direccion.trim();
   const telefono = datos.telefono.trim();
+  const erroresDir = despacho ? erroresDireccion(datos.direccion) : {};
   const errores = {
-    direccion: despacho && !direccion ? 'Escribe a dónde te despachamos el pedido' : direccion.length > 80 ? 'Máximo 80 caracteres' : '',
+    municipio: erroresDir.municipio ?? '',
+    direccion: erroresDir.direccion ?? '',
     telefono: telefono && errorTelefono(telefono),
     fechaRequerida:
       datos.fechaRequerida && datos.fechaRequerida < hoyISO()
         ? 'La fecha no puede ser anterior a hoy'
         : datos.fechaRequerida > enSeisMeses()
           ? 'Elige una fecha dentro de los próximos 6 meses'
-          : '',
+          : esDomingo(datos.fechaRequerida)
+            ? MENSAJE_DOMINGO
+            : '',
     observaciones: datos.observaciones.length > MAX_OBSERVACIONES ? `Máximo ${MAX_OBSERVACIONES} caracteres` : '',
   };
   const errorDe = (campo) => (intento || tocados.has(campo)) && errores[campo];
@@ -129,7 +142,7 @@ export default function CarroPage() {
     enviar(async () => {
       const { datos: solicitud } = await cotizacionesService.crearDesdePortal({
         modoEntrega: datos.modoEntrega,
-        direccion: despacho ? direccion : null,
+        direccion: despacho ? datos.direccion : null,
         telefono: telefono || null,
         fechaRequerida: datos.fechaRequerida || null,
         observaciones: datos.observaciones.trim() || null,
@@ -149,11 +162,11 @@ export default function CarroPage() {
     if (hayErrores) return;
     const texto = mensajeCotizacion({
       nombre: usuario.nombre,
-      lugar: despacho ? direccion : 'Recojo en el local',
+      lugar: despacho ? textoDireccion(datos.direccion) : 'Recojo en el local',
       productos: cart.productos,
       servicios: [],
     });
-    window.open(enlaceWhatsApp(WHATSAPP_EMPRESA, texto), '_blank', 'noopener,noreferrer');
+    window.open(enlaceWhatsApp(whatsapp, texto), '_blank', 'noopener,noreferrer');
     setWhatsappAbierto(true);
   };
 
@@ -305,25 +318,24 @@ export default function CarroPage() {
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="carro-direccion" className={`${LABEL} ${despacho ? '' : 'opacity-60'}`}>
-                  Dirección de despacho {despacho && <span className="text-red-500">*</span>}
-                </label>
-                <input
-                  id="carro-direccion"
-                  maxLength={80}
-                  disabled={!despacho}
-                  value={despacho ? datos.direccion : ''}
-                  onChange={(e) => cambiar('direccion', e.target.value)}
-                  onBlur={() => tocar('direccion')}
-                  placeholder={despacho ? 'Calle 50 #45-12, Medellín' : 'No aplica: recoges en el local'}
-                  aria-invalid={Boolean(errorDe('direccion'))}
-                  className={`${INPUT} ${errorDe('direccion') ? BORDER_ERR : BORDER_OK} ${despacho ? '' : 'cursor-not-allowed opacity-50'}`}
-                />
-                <p className={`mt-1 text-xs ${errorDe('direccion') ? 'font-medium text-red-500' : 'text-slate-400 dark:text-slate-500'}`}>
-                  {errorDe('direccion') || (despacho ? 'Viene de tu perfil; cámbiala si esta vez es otro lugar.' : 'Te avisamos cuando esté listo para recoger.')}
+              {despacho ? (
+                <div>
+                  <span className={LABEL}>Dirección de despacho</span>
+                  <CamposDireccion
+                    valor={datos.direccion}
+                    onChange={(cambios) => cambiar('direccion', { ...datos.direccion, ...cambios })}
+                    onBlur={tocar}
+                    errores={{ municipio: errorDe('municipio'), direccion: errorDe('direccion') }}
+                    mostrarCobertura
+                    columnas="sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2"
+                  />
+                  <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Viene de tu perfil; cámbiala si esta vez es otro lugar.</p>
+                </div>
+              ) : (
+                <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+                  Recoges en el local: no hace falta dirección. Te avisamos cuando esté listo.
                 </p>
-              </div>
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
                 <div>
@@ -348,19 +360,20 @@ export default function CarroPage() {
                   <label htmlFor="carro-fecha" className={LABEL}>
                     ¿Para cuándo las necesitas?
                   </label>
-                  <input
+                  {/* Los domingos no se reciben pedidos: el calendario no los deja elegir */}
+                  <SelectorFecha
                     id="carro-fecha"
-                    type="date"
                     min={hoyISO()}
                     max={enSeisMeses()}
+                    sinDomingos
                     value={datos.fechaRequerida}
-                    onChange={(e) => cambiar('fechaRequerida', e.target.value)}
+                    onChange={(f) => cambiar('fechaRequerida', f)}
                     onBlur={() => tocar('fechaRequerida')}
-                    aria-invalid={Boolean(errorDe('fechaRequerida'))}
-                    className={`${INPUT} ${errorDe('fechaRequerida') ? BORDER_ERR : BORDER_OK}`}
+                    error={Boolean(errorDe('fechaRequerida'))}
+                    placeholder="Opcional"
                   />
                   <p className={`mt-1 text-xs ${errorDe('fechaRequerida') ? 'font-medium text-red-500' : 'text-slate-400 dark:text-slate-500'}`}>
-                    {errorDe('fechaRequerida') || 'Opcional'}
+                    {errorDe('fechaRequerida') || 'Opcional. Los domingos no recibimos pedidos.'}
                   </p>
                 </div>
               </div>

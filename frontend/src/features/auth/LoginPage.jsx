@@ -1,3 +1,5 @@
+import { camposDireccion } from '../../utils/direcciones';
+import { useConfiguracionPublica } from '../../hooks/useConfiguracionPublica';
 import { useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Clock, Eye, EyeOff, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -48,7 +50,7 @@ function recordarCorreo(correo, recordar) {
 }
 
 // ---- Registro de un cliente nuevo ---------------------------------------
-const registroSections = [
+const registroSections = (municipios) => [
   {
     title: 'Datos personales',
     // Orden de identificación del portal: tipo y número de documento,
@@ -57,7 +59,8 @@ const registroSections = [
       { key: 'tipoDocumento', label: 'Tipo de documento', type: 'select', required: true, options: tiposDocumento },
       { key: 'numeroDocumento', label: 'Número de documento', type: 'documento', required: true },
       { key: 'nombre', label: 'Nombre completo', nombrePersona: true, required: true, span: 2 },
-      { key: 'direccion', label: 'Dirección', span: 2, placeholder: 'Calle 50 #45-12, Medellín' },
+      // Dirección por partes: cada dato se guarda aparte
+      ...camposDireccion(municipios),
       { key: 'telefono', label: 'Teléfono', type: 'tel', required: true },
     ],
   },
@@ -106,6 +109,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { iniciarSesion, iniciarConGoogle, verificarCodigo, registrarse } = useAuth();
+  const { municipios } = useConfiguracionPublica();
   // ?motivo=inactividad: la sesión se cerró sola por falta de uso
   const [parametros] = useSearchParams();
   const porInactividad = parametros.get('motivo') === 'inactividad';
@@ -450,7 +454,7 @@ export default function LoginPage() {
             mode="create"
             title="Crear una cuenta"
             subtitle="Regístrate para cotizar desde el portal de clientes."
-            sections={registroSections}
+            sections={registroSections(municipios)}
             validate={validarRegistro}
             submitLabel="Crear cuenta"
             onSubmit={crearCuenta}

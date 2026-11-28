@@ -4,6 +4,7 @@ import { clienteDeSesion } from '../middleware/auth.js';
 import { claveIdempotencia } from '../middleware/idempotencia.js';
 import * as abonosModel from '../models/abonos.model.js';
 import * as clientesModel from '../models/clientes.model.js';
+import * as configuracionModel from '../models/configuracion.model.js';
 import * as creditosModel from '../models/creditos.model.js';
 import * as avisosPersonal from '../models/notificacionesPersonal.model.js';
 import { exigirMedioAceptado, pesos, exigirAbonoMinimo } from '../reglas.js';
@@ -61,12 +62,15 @@ export async function crear(req, res) {
     await exigirSinCreditoAbierto(db, cotizacion.cliente_id);
     await exigirActivo('cliente', cotizacion.cliente_id, db);
 
+    // Al monto financiado se le suma el interés configurado hoy (queda guardado en el crédito)
+    const porcentaje = await configuracionModel.interesCredito(db);
     return creditosModel.crear(db, {
       clienteId: cotizacion.cliente_id,
       ventaId: cotizacion.venta_id,
       cotizacionId: cotizacion.id,
-      montoTotal: datos.montoTotal,
+      montoTotal: datos.montoTotal + Math.round((datos.montoTotal * porcentaje) / 100),
       plazoDias: datos.plazoDias,
+      interesPorcentaje: porcentaje,
     });
   });
 

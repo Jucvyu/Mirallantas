@@ -11,6 +11,7 @@ import * as notificaciones from '../models/notificaciones.model.js';
 import * as avisosPersonal from '../models/notificacionesPersonal.model.js';
 import * as pagosModel from '../models/pagosCotizacion.model.js';
 import * as serviciosModel from '../models/servicios.model.js';
+import * as configuracionModel from '../models/configuracion.model.js';
 import * as creditosModel from '../models/creditos.model.js';
 import * as solicitudesCreditoModel from '../models/solicitudesCredito.model.js';
 import * as solicitudesModel from '../models/solicitudesServicio.model.js';
@@ -117,7 +118,7 @@ export async function pdf(req, res) {
     clientesModel.paraDocumento(cotizacion.clienteId),
     empresaModel.obtener(),
   ]);
-  enviarPdfCotizacion(res, { empresa, cotizacion, cliente, lineas });
+  await enviarPdfCotizacion(res, { empresa, cotizacion, cliente, lineas });
 }
 
 // ---------------------------------------------------------------------------
@@ -203,12 +204,22 @@ export async function crear(req, res) {
     // sale emitida de una vez (no hay nada que confirmar con un proveedor)
     const soloReencauchadas = conProductos && lineas.every((l) => l.tipo !== 'producto' || l.reencauchada);
 
+    // ¿El municipio de destino tiene entrega gratis? Se decide por el municipio, no por el texto
+    const destino =
+      datos.modoEntrega === 'Despacho' && datos.municipioEntrega
+        ? await configuracionModel.cobertura(datos.municipioEntrega, db)
+        : null;
+
     const cotizacion = await cotizacionesModel.crear(db, {
       clienteId,
       proveedorId: esPortal ? null : datos.proveedorId,
       metodoPago: conProductos ? null : 'Contado',
       confirmado: !conProductos,
       direccionEntrega: datos.direccionEntrega,
+      municipioEntrega: destino?.municipio ?? null,
+      barrioEntrega: datos.barrioEntrega,
+      detalleEntrega: datos.detalleEntrega,
+      entregaGratis: destino ? destino.entregaGratis : null,
       modoEntrega: datos.modoEntrega,
       telefonoContacto: datos.telefonoContacto,
       fechaRequerida: datos.fechaRequerida,
@@ -410,11 +421,14 @@ export async function aceptar(req, res) {
     };
     if (motivos[cotizacion.etapa]) throw new HttpError(422, motivos[cotizacion.etapa]);
 
-    const { interes, total, cuotaMinima } = calcularTotales(cotizacion.subtotal, datos.metodoPago, plazoDias);
+    // El interés es el que configuró el Administrador hoy; queda guardado en la cotización
+    const porcentaje = esCredito ? await configuracionModel.interesCredito(db) : 0;
+    const { interes, interesPorcentaje, total, cuotaMinima } = calcularTotales(cotizacion.subtotal, datos.metodoPago, porcentaje);
     const pares = [
       ['metodo_pago', datos.metodoPago],
       ['plazo_dias', plazoDias],
       ['interes', interes],
+      ['interes_porcentaje', interesPorcentaje],
       ['total', total],
     ];
 
@@ -565,8 +579,16 @@ export async function actualizar(req, res) {
       });
     }
 
+    // ---- Si cambia el municipio de despacho, se vuelve a ver si tiene entrega gratis
+    const datosGuardar = { ...cambios };
+    if (cambios.municipioEntrega) {
+      const destino = await configuracionModel.cobertura(cambios.municipioEntrega, db);
+      datosGuardar.municipioEntrega = destino.municipio;
+      datosGuardar.entregaGratis = destino.entregaGratis;
+    }
+
     // ---- Guardar lo demás (proveedor, despacho, motivo, estados)
-    await cotizacionesModel.actualizar(db, actual.id, aPares(cambios, cotizacionesModel.COLUMNAS));
+    await cotizacionesModel.actualizar(db, actual.id, aPares(datosGuardar, cotizacionesModel.COLUMNAS));
 
     // ---- En proceso (ya pagó): queda su venta y se le compra al proveedor.
     // Completada: su venta también se completa.

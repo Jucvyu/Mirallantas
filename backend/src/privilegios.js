@@ -45,7 +45,14 @@ export function accionDe(req) {
 
   if (req.method === 'POST') {
     if (partes.length === 0) return 'crear';
-    const propias = { emitir: 'emitir', aceptar: 'aceptar', cuota: 'pagarCuota', abonos: 'registrarAbono', pago: 'revisarPago' };
+    const propias = {
+      emitir: 'emitir',
+      aceptar: 'aceptar',
+      cuota: 'pagarCuota',
+      abonos: 'registrarAbono',
+      pago: 'revisarPago',
+      anular: 'anular',
+    };
     return propias[final] ?? 'editar';
   }
 

@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Minus, Plus, Send, ShoppingCart, Trash2 } from 'lucide-react';
 import AvisoError from '../../components/base/AvisoError';
+import CamposDireccion from '../../components/base/CamposDireccion';
+import SelectorFecha from '../../components/base/SelectorFecha';
+import { erroresDireccion } from '../../utils/direcciones';
+import { esDomingo, MENSAJE_DOMINGO } from '../../utils/formato';
 import { BORDER_ERR, BORDER_OK, INPUT, LABEL } from '../../components/base/formStyles';
 import Modal from '../../components/base/Modal';
 import SearchSelect from '../../components/base/SearchSelect';
@@ -16,6 +20,15 @@ const BOTON_SECUNDARIO =
 
 /** Una línea vacía para agregar otra banda. */
 const lineaVacia = () => ({ clave: crypto.randomUUID(), bandaId: '', medida: '', cantidad: 1 });
+
+/** Días máximos de anticipación de la revisión (la API también lo limita). */
+const DIAS_MAXIMOS_REVISION = 60;
+
+/** AAAA-MM-DD + n días (en UTC, sin desfase de zona horaria). */
+const sumarDias = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** Primer día desde `iso` que no sea domingo (los domingos no se atiende). */
+const primerDiaHabil = (iso) => (iso && esDomingo(iso) ? sumarDias(iso, 1) : iso);
 
 /** Lo que le falta a una línea, o '' si está completa. */
 function errorDeLinea(linea, banda) {
@@ -50,7 +63,8 @@ function Cantidad({ valor, maximo, onCambio }) {
  *   bandas           bandas activas para elegir
  *   itemsIniciales   [{ bandaId, medida, cantidad }] (p. ej. el carro del portal)
  *   clientes         solo en el panel: el asesor elige el cliente
- *   direccion        dirección sugerida del cliente
+ *   direccion        dirección sugerida del cliente: { municipio, barrio, direccion, detalle }
+ *                    (o el texto de antes)
  *   fechaMinima      AAAA-MM-DD (portal: desde mañana; panel: desde hoy)
  *   onItems          avisa cada cambio de las líneas (el portal guarda su carro)
  *   onAgregarMas     portal: cierra y vuelve al catálogo para elegir otra banda
@@ -62,7 +76,7 @@ export default function SolicitudReencaucheModal({
   bandas,
   itemsIniciales = [],
   clientes,
-  direccion: direccionSugerida = '',
+  direccion: direccionSugerida = null,
   fechaMinima,
   etiquetaDondeCliente = LUGAR_CLIENTE,
   onItems,
@@ -77,8 +91,13 @@ export default function SolicitudReencaucheModal({
   );
   const [clienteId, setClienteId] = useState('');
   const [lugar, setLugar] = useState(LUGAR_LOCAL);
-  const [direccion, setDireccion] = useState(direccionSugerida ?? '');
-  const [fecha, setFecha] = useState(fechaMinima);
+  const [direccion, setDireccion] = useState(() =>
+    typeof direccionSugerida === 'string' || !direccionSugerida
+      ? { municipio: '', barrio: '', direccion: direccionSugerida ?? '', detalle: '' }
+      : { municipio: '', barrio: '', direccion: '', detalle: '', ...direccionSugerida },
+  );
+  // Si el primer día posible es domingo, la fecha propuesta pasa al lunes
+  const [fecha, setFecha] = useState(() => primerDiaHabil(fechaMinima));
   const [notas, setNotas] = useState('');
   const [intentado, setIntentado] = useState(false);
   const { enviando, errorEnvio, setErrorEnvio, enviar } = useEnvio();
@@ -106,14 +125,18 @@ export default function SolicitudReencaucheModal({
   const quitar = (clave) => cambiarItems(items.length > 1 ? items.filter((i) => i.clave !== clave) : [lineaVacia()]);
 
   const enLocal = lugar === LUGAR_LOCAL;
+  const erroresDir = enLocal ? {} : erroresDireccion(direccion);
   const errores = {
     cliente: clientes && !clienteId ? 'Elige el cliente' : '',
     lineas: items.map((i) => errorDeLinea(i, bandaDe(i.bandaId))),
     total: total > LLANTAS_POR_REENCAUCHE ? `Máximo ${LLANTAS_POR_REENCAUCHE} llantas por solicitud` : '',
-    fecha: !fecha || fecha < fechaMinima ? 'Elige una fecha válida' : '',
-    direccion: !enLocal && !direccion.trim() ? 'Escribe la dirección donde revisamos las llantas' : '',
+    fecha: !fecha || fecha < fechaMinima ? 'Elige una fecha válida' : esDomingo(fecha) ? MENSAJE_DOMINGO : '',
+    municipio: erroresDir.municipio ?? '',
+    direccion: erroresDir.direccion ?? '',
   };
-  const hayErrores = Boolean(errores.cliente || errores.total || errores.fecha || errores.direccion || errores.lineas.some(Boolean));
+  const hayErrores = Boolean(
+    errores.cliente || errores.total || errores.fecha || errores.municipio || errores.direccion || errores.lineas.some(Boolean),
+  );
 
   const enviarSolicitud = (close) => {
     setIntentado(true);
@@ -296,34 +319,34 @@ export default function SolicitudReencaucheModal({
               ))}
             </div>
           </div>
-          <label className="block">
-            <span className={LABEL}>
+          <div>
+            <label htmlFor="ree-fecha" className={LABEL}>
               Fecha que prefieres <span className="text-red-500">*</span>
-            </span>
-            <input
-              type="date"
+            </label>
+            {/* Los domingos no se reciben solicitudes: el calendario no los deja elegir */}
+            <SelectorFecha
+              id="ree-fecha"
               value={fecha}
               min={fechaMinima}
-              onChange={(e) => setFecha(e.target.value)}
-              className={`${INPUT} ${intentado && errores.fecha ? BORDER_ERR : BORDER_OK}`}
+              max={fechaMinima ? sumarDias(fechaMinima, DIAS_MAXIMOS_REVISION) : undefined}
+              sinDomingos
+              onChange={setFecha}
+              error={Boolean(intentado && errores.fecha)}
             />
-            <span className="mt-1 block text-xs text-slate-400">Si no podemos ese día, te proponemos otro y tú lo confirmas.</span>
+            <span className="mt-1 block text-xs text-slate-400">
+              Si no podemos ese día, te proponemos otro y tú lo confirmas. Los domingos no recibimos solicitudes.
+            </span>
             {err(errores.fecha)}
-          </label>
+          </div>
           {!enLocal && (
-            <label className="block sm:col-span-2">
-              <span className={LABEL}>
-                Dirección <span className="text-red-500">*</span>
-              </span>
-              <input
-                value={direccion}
-                maxLength={200}
-                onChange={(e) => setDireccion(e.target.value)}
-                placeholder="Dónde revisamos las llantas"
-                className={`${INPUT} ${intentado && errores.direccion ? BORDER_ERR : BORDER_OK}`}
+            <div className="sm:col-span-2">
+              <span className={LABEL}>Dirección donde revisamos las llantas</span>
+              <CamposDireccion
+                valor={direccion}
+                onChange={(cambios) => setDireccion((d) => ({ ...d, ...cambios }))}
+                errores={intentado ? { municipio: errores.municipio, direccion: errores.direccion } : {}}
               />
-              {err(errores.direccion)}
-            </label>
+            </div>
           )}
           <label className="block sm:col-span-2">
             <span className={LABEL}>Algo que debamos saber (opcional)</span>

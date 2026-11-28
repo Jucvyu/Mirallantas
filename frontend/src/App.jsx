@@ -12,6 +12,7 @@ import NoEncontradaPage from './features/auth/NoEncontradaPage';
 import AvisosDeConexion from './components/estado/AvisosDeConexion';
 import NavegacionArriba from './components/estado/NavegacionArriba';
 import LimiteDeErrores from './components/estado/LimiteDeErrores';
+import BotonWhatsApp from './components/base/BotonWhatsApp';
 
 // Cada pantalla del panel y del portal se descarga al abrirla por primera
 // vez (así la página de inicio y el login cargan mucho más rápido).
@@ -19,6 +20,7 @@ const AdminLayout = lazy(() => import('./components/layout/AdminLayout'));
 const DashboardPage = lazy(() => import('./features/admin/dashboard/DashboardPage'));
 const RolesPage = lazy(() => import('./features/admin/configuracion/RolesPage'));
 const UsuariosPage = lazy(() => import('./features/admin/configuracion/UsuariosPage'));
+const EmpresaConfiguracionPage = lazy(() => import('./features/admin/configuracion/EmpresaConfiguracionPage'));
 const ProveedoresPage = lazy(() => import('./features/admin/contactos/ProveedoresPage'));
 const TercerosPage = lazy(() => import('./features/admin/contactos/TercerosPage'));
 const ProductosPage = lazy(() => import('./features/admin/catalogo/ProductosPage'));
@@ -57,6 +59,8 @@ const CarteraPage = lazy(() => import('./features/portal/CarteraPage'));
 const PAGINAS_ADMIN = [
   { ruta: 'roles', permiso: 'Roles', pagina: <RolesPage /> },
   { ruta: 'usuarios', permiso: 'Usuarios', pagina: <UsuariosPage /> },
+  // Empresa, interés de créditos y cobertura: solo el Administrador (como Usuarios)
+  { ruta: 'empresa', permiso: 'Usuarios', pagina: <EmpresaConfiguracionPage /> },
   { ruta: 'proveedores', permiso: 'Proveedores', pagina: <ProveedoresPage /> },
   { ruta: 'terceros', permiso: 'Terceros', pagina: <TercerosPage /> },
   { ruta: 'productos', permiso: 'Productos', pagina: <ProductosPage /> },
@@ -149,6 +153,8 @@ export default function App() {
             <Route path="*" element={<NoEncontradaPage />} />
           </Routes>
           </Suspense>
+          {/* WhatsApp de la empresa, flotante (sitio y portal) */}
+          <BotonWhatsApp />
           </LimiteDeErrores>
         </BrowserRouter>
       </AuthProvider>

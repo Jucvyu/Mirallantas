@@ -6,9 +6,14 @@ import { actualizarCampos, consultarListado, consultarPorNumero, POOL, SELECT_LI
 
 const VENTA = {
   select: `
-    v.id, v.numero, v.fecha, v.metodo_pago AS "metodoPago", v.interes, v.total,
+    v.id, v.numero, v.fecha, v.metodo_pago AS "metodoPago", v.interes,
+    COALESCE(v.interes_porcentaje, cr.interes_porcentaje) AS "interesPorcentaje", v.total,
     v.cuota_inicial AS "cuotaInicial", v.estado, v.estado_entrega AS "estadoEntrega",
     v.comprobante_url AS "comprobanteUrl",
+    -- Anulación (migración 0051): quién, cuándo y por qué
+    v.anulada_en AS "anuladaEn", v.motivo_anulacion AS "motivoAnulacion", ua.nombre AS "anuladaPor",
+    -- Envío del comprobante por correo (migración 0053)
+    ec.estado AS "envioComprobante", ec.enviado_en AS "comprobanteEnviadoEn",
     v.cliente_id AS "clienteId", cl.nombre_completo AS cliente,
     cl.tipo_documento AS "clienteTipoDocumento", cl.numero_documento AS "clienteDocumento",
     co.numero AS cotizacion,
@@ -31,19 +36,13 @@ const VENTA = {
     LEFT JOIN proveedor pr ON pr.id = v.proveedor_id
     LEFT JOIN tercero te ON te.id = v.tercero_id
     LEFT JOIN reencauche_llanta rl ON rl.id = v.reencauche_llanta_id
-    LEFT JOIN reencauche re ON re.id = rl.reencauche_id`,
+    LEFT JOIN reencauche re ON re.id = rl.reencauche_id
+    LEFT JOIN usuario ua ON ua.id = v.anulada_por
+    LEFT JOIN envio_comprobante ec ON ec.venta_id = v.id`,
   columnaCliente: 'v.cliente_id',
   columnaNumero: 'v.numero',
 };
 
-/** Nombres de la API → columnas que se pueden cambiar en una venta. */
-export const COLUMNAS = {
-  estado: 'estado',
-  estadoEntrega: 'estado_entrega',
-  proveedorId: 'proveedor_id',
-  terceroId: 'tercero_id',
-  comprobante: 'comprobante_url',
-};
 
 /** Listado → { filas, total }. `clienteId` limita a las de un cliente. */
 export function listar(parametros) {
@@ -75,16 +74,43 @@ export async function lineas(ventaId, db = POOL) {
   return rows;
 }
 
-/** Venta directa (sin cotización ni líneas). Devuelve su número. */
+/**
+ * Venta directa (sin cotización ni líneas). Se registra cuando ya se hizo:
+ * nace "Completada" (como ya no se edita, no tendría otra forma de
+ * completarse). Devuelve su número.
+ */
 export async function crearDirecta(v, db = POOL) {
   const { rows } = await db.query(
     `INSERT INTO venta (numero, cliente_id, proveedor_id, tercero_id, fecha, metodo_pago,
-                        interes, total, cuota_inicial, comprobante_url)
-     VALUES (siguiente_numero('VEN'), $1, $2, $3, $4, $5, $6, $7, $8, $9)
+                        interes, interes_porcentaje, total, cuota_inicial, comprobante_url, estado)
+     VALUES (siguiente_numero('VEN'), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'Completada')
      RETURNING numero`,
-    [v.clienteId, v.proveedorId ?? null, v.terceroId ?? null, v.fecha, v.metodoPago, v.interes, v.total, v.cuotaInicial, v.comprobante ?? null],
+    [
+      v.clienteId,
+      v.proveedorId ?? null,
+      v.terceroId ?? null,
+      v.fecha,
+      v.metodoPago,
+      v.interes,
+      v.interesPorcentaje ?? null,
+      v.total,
+      v.cuotaInicial,
+      v.comprobante ?? null,
+    ],
   );
   return rows[0].numero;
+}
+
+/**
+ * Anula una venta: guarda quién, cuándo y por qué. No borra nada (sus
+ * líneas, pagos y abonos quedan en el historial).
+ */
+export async function anular(db, id, { usuarioId, motivo }) {
+  await db.query(
+    `UPDATE venta SET estado = 'Anulada', anulada_en = now(), anulada_por = $2, motivo_anulacion = $3
+      WHERE id = $1`,
+    [id, usuarioId ?? null, motivo],
+  );
 }
 
 /**
@@ -111,10 +137,21 @@ export async function deCotizacion(db, cotizacionId) {
 export async function crearDesdeCotizacion(db, c, estado = 'Completada') {
   const { rows } = await db.query(
     `INSERT INTO venta (numero, cliente_id, cotizacion_id, proveedor_id, fecha, metodo_pago,
-                        interes, total, cuota_inicial, estado, estado_entrega)
-     VALUES (siguiente_numero('VEN'), $1, $2, $3, CURRENT_DATE, $4, $5, $6, $7, $9, $8)
+                        interes, total, cuota_inicial, estado, estado_entrega, interes_porcentaje)
+     VALUES (siguiente_numero('VEN'), $1, $2, $3, CURRENT_DATE, $4, $5, $6, $7, $9, $8, $10)
      RETURNING id`,
-    [c.cliente_id, c.id, c.proveedor_id, c.metodo_pago, c.interes, c.total, c.cuota_inicial, c.estado_entrega, estado],
+    [
+      c.cliente_id,
+      c.id,
+      c.proveedor_id,
+      c.metodo_pago,
+      c.interes,
+      c.total,
+      c.cuota_inicial,
+      c.estado_entrega,
+      estado,
+      c.interes_porcentaje ?? null,
+    ],
   );
   await copiarLineas(db, rows[0].id, c.id);
   return rows[0].id;

@@ -11,8 +11,11 @@ import { SUBCONSULTA_ESTADO, SUBCONSULTA_ESTADO_PAGO, SUBCONSULTA_TOTAL_SERVICIO
 export async function cotizaciones(clienteId) {
   const { rows } = await query(
     `SELECT c.id, c.numero, c.fecha, c.metodo_pago AS "metodoPago", c.plazo_dias AS "plazoDias",
-            c.subtotal, c.interes, c.total, c.cuota_inicial AS "cuotaInicial", c.confirmado,
+            c.subtotal, c.interes, c.interes_porcentaje AS "interesPorcentaje", c.total,
+            c.cuota_inicial AS "cuotaInicial", c.confirmado,
             c.estado, c.estado_entrega AS "estadoEntrega", c.direccion_entrega AS "direccionEntrega",
+            c.municipio_entrega AS "municipioEntrega", c.barrio_entrega AS "barrioEntrega",
+            c.detalle_entrega AS "detalleEntrega", c.entrega_gratis AS "entregaGratis",
             c.modo_entrega AS "modoEntrega", c.telefono_contacto AS "telefonoContacto",
             c.fecha_requerida AS "fechaRequerida", c.observaciones,
             c.motivo_cancelacion AS "motivoCancelacion", ${CAMPOS_ETAPA},

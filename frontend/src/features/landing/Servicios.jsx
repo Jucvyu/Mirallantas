@@ -76,7 +76,7 @@ export default function Servicios() {
 
           <div className="grid gap-5">
             {OTROS.map(({ icon: Icon, titulo, texto, mensaje }, i) => (
-              <Revelar key={titulo} retraso={80 * (i + 1)}>
+              <Revelar key={titulo} retraso={80 * (i + 1)} className="h-full">
                 <LiquidGlass variante="pastel" inclinacion={5} className="h-full p-6">
                   <span data-capa className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-700 dark:text-amber-400">
                     <Icon size={20} strokeWidth={2.25} aria-hidden="true" />

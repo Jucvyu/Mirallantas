@@ -13,6 +13,7 @@ const TITLES = {
   '/admin/licencias': 'Licencias',
   '/admin/roles': 'Roles y permisos',
   '/admin/usuarios': 'Usuarios',
+  '/admin/empresa': 'Empresa y configuración',
   '/admin/proveedores': 'Proveedores',
   '/admin/terceros': 'Terceros',
   '/admin/productos': 'Productos',

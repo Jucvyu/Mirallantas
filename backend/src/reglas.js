@@ -10,9 +10,12 @@ import { HttpError } from './errores.js';
  * a validar todo antes de guardar.
  */
 
-/** Interés que se suma al total según el plazo del crédito (en días). */
-// 3,3 % fijo sobre el total, sea a 30, 60 o 90 días
-export const INTERES_POR_PLAZO = { 30: 0.033, 60: 0.033, 90: 0.033 };
+/**
+ * Interés de los créditos: lo configura el Administrador (tabla
+ * `configuracion`, ver models/configuracion.model.js) y es el mismo para 30,
+ * 60 o 90 días. Cada cotización, crédito y venta guarda el porcentaje con el
+ * que se calculó: cambiarlo no altera los créditos que ya existen.
+ */
 
 export const PLAZOS_CREDITO = [30, 60, 90];
 
@@ -169,16 +172,24 @@ export function validarTransicion(flujo, actual, siguiente) {
 }
 
 /**
- * Valores de una cotización a partir del subtotal de sus líneas.
- * Con crédito se suma el interés del plazo y se exige la cuota inicial.
+ * Valores de una cotización a partir del subtotal de sus líneas. Con
+ * crédito se suma el interés (`porcentaje`, p. ej. 3.3 = 3,3 %) y se exige
+ * la cuota inicial. Devuelve también el porcentaje aplicado (0 de contado).
  */
-export function calcularTotales(subtotal, metodoPago, plazoDias) {
+export function calcularTotales(subtotal, metodoPago, porcentaje = 0) {
   const esCredito = metodoPago === 'Crédito';
-  const interes = esCredito ? Math.round(subtotal * (INTERES_POR_PLAZO[plazoDias] ?? 0)) : 0;
+  const interesPorcentaje = esCredito ? Number(porcentaje) || 0 : 0;
+  const interes = esCredito ? Math.round((subtotal * interesPorcentaje) / 100) : 0;
   const total = subtotal + interes;
   const cuotaMinima = cuotaMinimaDe(total, metodoPago);
-  return { interes, total, cuotaMinima };
+  return { interes, interesPorcentaje: esCredito ? interesPorcentaje : null, total, cuotaMinima };
 }
+
+/** ¿La fecha AAAA-MM-DD cae en domingo? (se calcula en UTC: no hay desfase de zona horaria) */
+export const esDomingo = (fecha) => new Date(`${String(fecha).slice(0, 10)}T00:00:00Z`).getUTCDay() === 0;
+
+/** Mensaje cuando eligen un domingo. */
+export const MENSAJE_DOMINGO = 'Los domingos no recibimos solicitudes: elige otro día.';
 
 /**
  * Cuota inicial mínima de una venta a crédito: 30 % del total, redondeado

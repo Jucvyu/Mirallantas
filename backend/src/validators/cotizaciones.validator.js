@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { estadosDe } from '../reglas.js';
+import { esDomingo, estadosDe, MENSAJE_DOMINGO } from '../reglas.js';
 import {
   cantidad,
   idRelacion,
@@ -28,7 +28,8 @@ const fechaRequerida = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha debe tener el formato AAAA-MM-DD.')
   .refine((v) => diasHasta(v) >= 0, { error: 'La fecha no puede ser anterior a hoy.' })
-  .refine((v) => diasHasta(v) <= 183, { error: 'Elige una fecha dentro de los próximos 6 meses.' });
+  .refine((v) => diasHasta(v) <= 183, { error: 'Elige una fecha dentro de los próximos 6 meses.' })
+  .refine((v) => !esDomingo(v), { error: MENSAJE_DOMINGO });
 
 /** Vacío o null → null (campos opcionales que llegan de un formulario). */
 const opcional = (esquema) => z.preprocess((v) => (v === '' ? null : v), esquema.nullable()).optional();
@@ -71,7 +72,11 @@ export const esquemaNueva = z.object({
   proveedorId: idRelacion.nullable().optional(),
   // Despacho a una dirección (la de siempre) o recoge en el local (sin dirección)
   modoEntrega: z.enum(MODOS_ENTREGA, { error: 'Elige si te lo despachamos o lo recoges.' }).default('Despacho'),
+  // Dirección por partes: municipio, barrio, dirección y descripción
+  municipioEntrega: textoOpcional(60),
+  barrioEntrega: textoOpcional(60),
   direccionEntrega: textoOpcional(80),
+  detalleEntrega: textoOpcional(120),
   telefonoContacto: opcional(telefono),
   fechaRequerida: opcional(fechaRequerida),
   observaciones: textoOpcional(300),
@@ -83,6 +88,9 @@ export const esquemaNueva = z.object({
 }).superRefine((d, ctx) => {
   if (d.modoEntrega === 'Despacho' && !d.direccionEntrega) {
     ctx.addIssue({ code: 'custom', path: ['direccionEntrega'], message: 'Escribe a dónde te despachamos el pedido.' });
+  }
+  if (d.modoEntrega === 'Despacho' && !d.municipioEntrega) {
+    ctx.addIssue({ code: 'custom', path: ['municipioEntrega'], message: 'Selecciona el municipio de entrega.' });
   }
 });
 
@@ -153,6 +161,9 @@ export const esquemaCambio = objetoEstricto(
     motivoCancelacion: textoExplicadoOpcional(80),
     proveedorId: idRelacion.nullable().optional(),
     direccionEntrega: texto(80).optional(),
+    municipioEntrega: texto(60).optional(),
+    barrioEntrega: textoOpcional(60),
+    detalleEntrega: textoOpcional(120),
   },
   'Este campo no se puede modificar en una cotización.',
 );

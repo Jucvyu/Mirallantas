@@ -32,12 +32,16 @@ const GRUPO = {
   'solicitudes-servicio': 'comercial',
   reencauches: 'comercial',
   portal: 'comercial',
+  // Configuración central (empresa, interés, municipios): solo la miran las
+  // pantallas que la usan (useConfiguracionPublica, la página de configuración)
+  configuracion: 'ajustes',
 };
 const DEPENDE_DE = {
   seguridad: ['seguridad'],
   catalogo: ['catalogo', 'comercial'],
   contactos: ['contactos', 'comercial'],
   comercial: ['comercial', 'catalogo', 'contactos'],
+  ajustes: ['ajustes'],
 };
 
 /**

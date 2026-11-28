@@ -15,7 +15,8 @@ const CREDITO = {
   select: `
     cr.id, cr.numero, cr.monto_total AS "montoTotal", cr.saldo_pendiente AS "saldoPendiente",
     cr.plazo_dias AS "plazoDias", cr.fecha_apertura AS "fechaApertura", cr.fecha_limite AS "fechaLimite",
-    cr.activo, cr.iniciado, cr.cliente_id AS "clienteId", cl.nombre_completo AS cliente,
+    cr.activo, cr.iniciado, cr.interes_porcentaje AS "interesPorcentaje", cr.anulado_en AS "anuladoEn",
+    cr.cliente_id AS "clienteId", cl.nombre_completo AS cliente,
     cl.tipo_documento AS "clienteTipoDocumento", cl.numero_documento AS "clienteDocumento",
     v.numero AS venta, co.numero AS cotizacion`,
   desde: `
@@ -55,7 +56,7 @@ export async function avisarVencidos() {
       `UPDATE credito cr SET aviso_vencido_en = CURRENT_DATE
          FROM cliente cl
         WHERE cl.id = cr.cliente_id
-          AND cr.iniciado AND cr.saldo_pendiente > 0
+          AND cr.iniciado AND cr.saldo_pendiente > 0 AND cr.anulado_en IS NULL
           AND cr.fecha_limite < CURRENT_DATE AND cr.aviso_vencido_en IS NULL
         RETURNING cr.numero, cr.cliente_id AS "clienteId", cr.saldo_pendiente AS "saldo",
                   cr.fecha_limite AS "fechaLimite", cl.nombre_completo AS "cliente"`,
@@ -117,13 +118,13 @@ export async function creditoDeCotizacion(db, cotizacionId) {
  * `iniciado: false` lo deja esperando la cuota inicial: no recibe abonos y
  * su plazo empieza a correr cuando se paga (ver iniciar).
  */
-export async function crear(db, { clienteId, ventaId, cotizacionId, montoTotal, plazoDias, iniciado = true }) {
+export async function crear(db, { clienteId, ventaId, cotizacionId, montoTotal, plazoDias, iniciado = true, interesPorcentaje = null }) {
   const { rows } = await db.query(
     `INSERT INTO credito (numero, cliente_id, venta_id, cotizacion_id, monto_total, saldo_pendiente,
-                          plazo_dias, fecha_limite, iniciado)
-     VALUES (siguiente_numero('CRE'), $1, $2, $3, $4, $4, $5, CURRENT_DATE + $5::int, $6)
+                          plazo_dias, fecha_limite, iniciado, interes_porcentaje)
+     VALUES (siguiente_numero('CRE'), $1, $2, $3, $4, $4, $5, CURRENT_DATE + $5::int, $6, $7)
      RETURNING numero`,
-    [clienteId, ventaId ?? null, cotizacionId ?? null, montoTotal, plazoDias, iniciado],
+    [clienteId, ventaId ?? null, cotizacionId ?? null, montoTotal, plazoDias, iniciado, interesPorcentaje],
   );
   return rows[0].numero;
 }
@@ -168,4 +169,18 @@ export async function devolverSaldo(db, creditoId, monto) {
 /** Liga el crédito de una cotización a la venta que se generó de ella. */
 export async function ligarVenta(db, cotizacionId, ventaId) {
   await db.query('UPDATE credito SET venta_id = $1 WHERE cotizacion_id = $2 AND venta_id IS NULL', [ventaId, cotizacionId]);
+}
+
+/**
+ * La venta del crédito se anuló: el crédito queda anulado e inactivo. Su
+ * saldo se conserva como dato, pero ya no es deuda abierta ni recibe abonos.
+ */
+export async function anularDeVenta(db, ventaId) {
+  const { rows } = await db.query(
+    `UPDATE credito SET anulado_en = now(), activo = FALSE
+      WHERE venta_id = $1 AND anulado_en IS NULL
+      RETURNING numero, saldo_pendiente AS "saldoPendiente"`,
+    [ventaId],
+  );
+  return rows[0] ?? null;
 }

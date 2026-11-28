@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Eye, Receipt, Wallet } from 'lucide-react';
+import { Ban, Eye, Receipt, Wallet } from 'lucide-react';
 import BotonAccion from '../../../components/base/BotonAccion';
+import MotivoModal from '../../../components/base/MotivoModal';
+import { useConfiguracionPublica } from '../../../hooks/useConfiguracionPublica';
 import PageHeader from '../../../components/base/PageHeader';
 import DataTable from '../../../components/base/DataTable';
 import { columnaCliente } from '../../../components/base/celdaCliente';
@@ -13,14 +15,17 @@ import ComprobanteVentaModal from '../../shared/ComprobanteVentaModal';
 import DetalleCotizacionModal from '../../shared/DetalleCotizacionModal';
 import HistorialAbonosModal from '../cartera/HistorialAbonosModal';
 
+/** Total con el interés configurado (a crédito): lo mismo que calcula la API. */
+const conInteres = (valor, porcentaje) => valor + Math.round((valor * (porcentaje ?? 0)) / 100);
+
 /**
- * Venta a crédito: la cuota inicial cubre al menos el 30 % del total (el
- * 70 % restante se financia); de contado se paga el 100 %. La API vuelve a
- * comprobarlo al guardar.
+ * Venta a crédito: la cuota inicial cubre al menos el 30 % del total con
+ * interés (el resto se financia); de contado se paga el 100 %. La API vuelve
+ * a comprobarlo al guardar.
  */
-function validarCuotaInicial(values) {
+const validarCuotaInicial = (porcentaje) => (values) => {
   if (values.metodoPago !== 'Crédito') return {};
-  const total = parseCOP(values.total);
+  const total = conInteres(parseCOP(values.total), porcentaje);
   const inicial = parseCOP(values.cuotaInicial);
   if (!total) return {};
   const minimo = cuotaMinimaDe(total);
@@ -31,18 +36,13 @@ function validarCuotaInicial(values) {
   }
   if (inicial >= total) return { cuotaInicial: 'Si se paga todo de una vez, registra la venta de contado.' };
   return {};
-}
+};
 
 /**
- * Un campo que se llena al crear la venta y después solo se consulta: se
- * convierte en dos, uno editable al crear y otro de solo lectura al editar.
+ * Las ventas registradas no se editan (se anulan): el formulario es solo
+ * para crear.
  */
-function soloAlCrear(campo) {
-  return [
-    { ...campo, only: 'create' },
-    { ...campo, type: campo.type === 'select' ? undefined : campo.type, only: ['edit', 'view'], soloLectura: true },
-  ];
-}
+const soloAlCrear = (campo) => [{ ...campo, only: 'create' }];
 
 // Tabla `venta`. La venta nace sola cuando la cotización llega a
 // "Completada" (con todas sus líneas), y también puede registrarse una
@@ -58,9 +58,14 @@ const columns = [
       <span className="flex flex-col">
         <span className="whitespace-nowrap font-medium text-slate-700 dark:text-slate-200">{row.id}</span>
         <span className="whitespace-nowrap text-[11px] text-slate-400">{row.fecha}</span>
-        {row.estado === 'Anulada' && <span className="text-[11px] font-semibold text-red-500">Anulada</span>}
+        {row.estado === 'Anulada' && (
+          <span className="text-[11px] font-semibold text-red-500" title={row.motivoAnulacion ? `Motivo: ${row.motivoAnulacion}` : undefined}>
+            Anulada{row.anuladaPor ? ` · ${row.anuladaPor}` : ''}
+          </span>
+        )}
       </span>
     ),
+    exportar: (row) => `${row.id} · ${row.fecha}${row.estado === 'Anulada' ? ' · ANULADA' : ''}`,
   },
   columnaCliente(),
   { key: 'metodoPago', label: 'Método de pago' },
@@ -78,9 +83,47 @@ const columns = [
         <span className="text-slate-400">—</span>
       ),
   },
+  // En el Excel/PDF: el estado y el motivo de la anulación (en pantalla van bajo el número)
+  { key: 'estado', label: 'Estado', render: () => null, soloExportar: true, exportar: (row) => row.estado },
+  {
+    key: 'motivoAnulacion',
+    label: 'Motivo de anulación',
+    render: () => null,
+    soloExportar: true,
+    exportar: (row) => (row.estado === 'Anulada' ? row.motivoAnulacion || '' : ''),
+  },
 ];
 
-function seccionesFormulario({ clientes, proveedores, terceros }) {
+/**
+ * Hoja "Resumen" del Excel: lo vendido y lo cobrado de las ventas que se
+ * exportan (con los filtros aplicados), sin las anuladas. Lo cobrado es lo
+ * que de verdad entró por esas ventas (contado, cuotas iniciales y abonos
+ * confirmados), contado una sola vez por venta: cada abono ya está sumado en
+ * el "cobrado" de su venta.
+ */
+function resumenParaExportar(filas) {
+  const activas = filas.filter((v) => v.estado !== 'Anulada');
+  const anuladas = filas.length - activas.length;
+  const suma = (campo) => activas.reduce((s, v) => s + (v[campo] ?? 0), 0);
+  const vendido = suma('totalVendidoValor');
+  const cobrado = suma('cobradoValor');
+  return [
+    {
+      titulo: 'Resumen',
+      columnas: ['Indicador', 'Valor', 'Qué incluye'],
+      filas: [
+        ['Total vendido', formatCOP(vendido), 'Valor pactado de las ventas activas (sin anuladas)'],
+        ['Total cobrado', formatCOP(cobrado), 'Dinero recibido: contado, cuotas iniciales y abonos confirmados'],
+        ['Por cobrar', formatCOP(Math.max(0, vendido - cobrado)), 'Saldo pendiente de los créditos'],
+        ['Ventas activas', String(activas.length), ''],
+        ['Ventas anuladas (no suman)', String(anuladas), ''],
+      ],
+    },
+  ];
+}
+
+function seccionesFormulario({ clientes, proveedores, terceros, interesPorcentaje }) {
+  const tasa = interesPorcentaje != null ? `${Number(interesPorcentaje).toLocaleString('es-CO')} %` : 'el configurado';
   return [
     {
       title: 'Datos de la venta',
@@ -122,14 +165,20 @@ function seccionesFormulario({ clientes, proveedores, terceros }) {
     {
       title: 'Valores',
       fields: [
-        ...soloAlCrear({ key: 'total', label: 'Valor total (COP)', type: 'money', required: true, placeholder: '1.968.000' }),
-        ...soloAlCrear({ key: 'interes', label: 'Interés (COP)', type: 'money', placeholder: '0' }),
+        ...soloAlCrear({
+          key: 'total',
+          label: 'Valor de la venta (COP)',
+          type: 'money',
+          required: true,
+          placeholder: '1.968.000',
+          hint: `A crédito se le suma el interés de ${tasa} (lo calcula el sistema).`,
+        }),
         ...soloAlCrear({
           key: 'cuotaInicial',
           label: 'Cuota inicial (COP)',
           type: 'money',
           placeholder: '0',
-          hint: `A crédito, al menos el ${CUOTA_INICIAL_PORCENTAJE} % del total (el resto se financia). De contado se paga el 100 %.`,
+          hint: `A crédito, al menos el ${CUOTA_INICIAL_PORCENTAJE} % del total con interés (el resto se financia). De contado se paga el 100 %.`,
         }),
       ],
     },
@@ -229,6 +278,9 @@ export default function VentasPage() {
   const [detalleDe, setDetalleDe] = useState(null);
   // Venta a crédito cuyo pago (abonos) se está corrigiendo
   const [abonosDe, setAbonosDe] = useState(null);
+  // Venta que se va a anular (pide el motivo)
+  const [anulando, setAnulando] = useState(null);
+  const { interesCreditoPorcentaje } = useConfiguracionPublica();
 
   const clientes = useRecurso(clientesSeleccionablesService);
   const proveedores = useRecurso(proveedoresService);
@@ -250,20 +302,22 @@ export default function VentasPage() {
         error={ventas.error}
         onRecargar={ventas.recargar}
         onCreate={(valores) => ventas.crear(valores, contexto)}
-        onEdit={(fila, valores) => ventas.editar(fila, valores, contexto)}
+        // Una venta registrada no se edita: si tiene un error, se anula con su motivo
         newLabel="Nueva venta"
         formSections={seccionesFormulario({
           clientes: clientes.filas,
           proveedores: proveedores.filas,
           terceros: terceros.filas,
+          interesPorcentaje: interesCreditoPorcentaje,
         })}
+        exportarExtra={resumenParaExportar}
         entityName="venta"
         titleKey="cliente"
         // El detalle es "Ver detalle y productos"
         canView={false}
         // Una venta no se borra: se anula, y queda en el historial
         canDelete={false}
-        formValidate={validarCuotaInicial}
+        formValidate={validarCuotaInicial(interesCreditoPorcentaje)}
         filters={[
           { key: 'metodoPago', label: 'Pago', options: metodosPago },
           { key: 'cliente', label: 'Cliente' },
@@ -289,7 +343,36 @@ export default function VentasPage() {
             />
           </>
         )}
+        accionesFinales={(row) => (
+          // Lo destructivo va al final: la venta no se borra, queda anulada con su motivo
+          <BotonAccion
+            accion="anular"
+            icono={Ban}
+            etiqueta="Anular la venta"
+            tono="peligro"
+            deshabilitado={row.estado === 'Anulada'}
+            motivo="La venta ya está anulada"
+            onClick={() => setAnulando(row)}
+          />
+        )}
       />
+
+      {anulando && (
+        <MotivoModal
+          title="Anular venta"
+          record={{ title: `${anulando.id} · ${anulando.totalVendido}`, subtitle: `${anulando.cliente} · ${anulando.fecha} · ${anulando.metodoPago}` }}
+          message={`La venta ${anulando.id} de ${anulando.cliente} quedará anulada: deja de contar en los reportes${
+            anulando.credito ? ` y su crédito ${anulando.credito} deja de recibir abonos` : ''
+          }. No se borra: queda en el historial con el motivo, la fecha y tu usuario. Esta acción no se deshace.`}
+          label="Motivo de la anulación"
+          confirmLabel="Anular venta"
+          onConfirm={async (motivo) => {
+            await ventasService.anular(anulando.id, motivo);
+            ventas.recargar();
+          }}
+          onClose={() => setAnulando(null)}
+        />
+      )}
 
       {detalleDe && (
         <DetalleCotizacionModal

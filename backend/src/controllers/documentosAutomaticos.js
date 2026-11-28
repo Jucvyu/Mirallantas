@@ -52,7 +52,8 @@ const ESTADO_VENTA = { Completada: 'Completada', Rechazada: 'Anulada' };
  */
 export async function sincronizarVenta(db, cotizacionId) {
   const venta = await ventasModel.deCotizacion(db, cotizacionId);
-  if (!venta) return;
+  // Una venta anulada a mano ya no sigue a su cotización: queda anulada
+  if (!venta || venta.estado === 'Anulada') return;
   const cotizacion = await cotizacionesModel.fila(db, cotizacionId);
   await ventasModel.actualizar(db, venta.id, [
     ['estado', ESTADO_VENTA[cotizacion.estado] ?? 'Pendiente'],

@@ -42,7 +42,7 @@ export async function buscarCuenta({ id, correo }) {
             u.tipo_documento, u.numero_documento, u.telefono, u.foto_url,
             u.version_sesion, u.intentos_fallidos, u.bloqueado_hasta, u.totp_secreto, u.totp_activo,
             u.ultimo_acceso, u.ultima_ip,
-            cl.direccion, r.nombre AS rol,
+            cl.direccion, cl.municipio, cl.barrio, cl.direccion_detalle, r.nombre AS rol,
             u.activo, r.activo AS rol_activo, cl.activo AS cliente_activo,
             COALESCE(array_agg(p.modulo ORDER BY p.modulo) FILTER (WHERE p.modulo IS NOT NULL), '{}') AS permisos,
             COALESCE(json_object_agg(p.modulo, rp.acciones_denegadas) FILTER (WHERE p.modulo IS NOT NULL), '{}') AS denegadas

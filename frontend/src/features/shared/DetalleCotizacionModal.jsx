@@ -1,3 +1,4 @@
+import { direccionDeEntrega } from '../../utils/direcciones';
 import { useState } from 'react';
 import { CalendarClock, FileDown, FileText, Package, ReceiptText, Wrench } from 'lucide-react';
 import AvisoError from '../../components/base/AvisoError';
@@ -115,12 +116,43 @@ export default function DetalleCotizacionModal({ cotizacion: inicial, servicio, 
             !esCotizacion && { etiqueta: 'Crédito', valor: cotizacion.credito },
             !esCotizacion && { etiqueta: 'Proveedor', valor: cotizacion.proveedor },
             !esCotizacion && { etiqueta: 'Tercero', valor: cotizacion.tercero },
-            !esCotizacion && cotizacion.metodoPago === 'Crédito' && { etiqueta: 'Interés', valor: cotizacion.interes },
+            // Venta anulada: quién, cuándo y por qué (no se borra)
+            !esCotizacion && cotizacion.estado === 'Anulada' && {
+              etiqueta: 'Anulada',
+              valor: [
+                cotizacion.anuladaEn ? new Date(cotizacion.anuladaEn).toLocaleString('es-CO') : null,
+                cotizacion.anuladaPor,
+                cotizacion.motivoAnulacion ? `Motivo: ${cotizacion.motivoAnulacion}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+              ancho: true,
+            },
+            !esCotizacion && cotizacion.envioComprobante && {
+              etiqueta: 'Comprobante por correo',
+              valor: cotizacion.envioComprobante,
+            },
+            !esCotizacion && cotizacion.metodoPago === 'Crédito' && {
+              etiqueta: 'Interés',
+              valor:
+                cotizacion.interesPorcentaje != null
+                  ? `${cotizacion.interes} (${Number(cotizacion.interesPorcentaje).toLocaleString('es-CO')} %)`
+                  : cotizacion.interes,
+            },
             !esCotizacion && cotizacion.metodoPago === 'Crédito' && { etiqueta: 'Cuota inicial', valor: cotizacion.cuotaInicial },
             // Cómo la recibe el cliente y lo que dejó en su solicitud
             esCotizacion && cotizacion.modoEntrega === 'Recoge'
               ? { etiqueta: 'Entrega', valor: 'Recoge en el local', ancho: true }
-              : (esCotizacion || cotizacion.direccionEntrega) && { etiqueta: 'Dirección de despacho', valor: cotizacion.direccionEntrega, ancho: true },
+              : (esCotizacion || cotizacion.direccionEntrega) && {
+                  etiqueta: 'Dirección de despacho',
+                  valor: [
+                    direccionDeEntrega(cotizacion),
+                    cotizacion.entregaGratis === true ? 'Entrega gratis' : cotizacion.entregaGratis === false ? 'Flete por cuenta del cliente' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
+                  ancho: true,
+                },
             esCotizacion && cotizacion.telefonoContacto && { etiqueta: 'Teléfono de contacto', valor: cotizacion.telefonoContacto },
             esCotizacion && cotizacion.fechaRequerida && { etiqueta: 'La necesita para', valor: fechaCorta(cotizacion.fechaRequerida) },
             esCotizacion && cotizacion.observaciones && { etiqueta: 'Observaciones del cliente', valor: cotizacion.observaciones, ancho: true },

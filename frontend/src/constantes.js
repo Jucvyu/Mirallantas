@@ -40,8 +40,8 @@ export const disenosBanda = [];
 
 /** Plazos de financiación (en días) e interés que suma cada uno. */
 export const PLAZOS_CREDITO = [30, 60, 90];
-// 3,3 % fijo sobre el total, sea a 30, 60 o 90 días
-export const INTERES_POR_PLAZO = { 30: 0.033, 60: 0.033, 90: 0.033 };
+// El interés de los créditos lo configura el Administrador (Configuración →
+// Empresa) y llega con useConfiguracionPublica(); la API es la que lo aplica.
 
 /**
  * Venta a crédito: cuota inicial de al menos el 30 % del total (el 70 %

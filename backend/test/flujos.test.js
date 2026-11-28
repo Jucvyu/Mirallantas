@@ -447,7 +447,7 @@ describe('Cotización a crédito → solicitud → crédito → venta → abono'
       token: t.admin,
       tokenAsesor: t.admin,
       lineas: [{ tipo: 'producto', productoId: 2, cantidad: 1 }],
-      extra: { clienteId: rows[0].id, direccionEntrega: 'Cra 30 #25-90, Bogotá' },
+      extra: { clienteId: rows[0].id, municipioEntrega: 'Medellín', direccionEntrega: 'Cra 30 #25-90, Bogotá' },
     });
     // El asesor registra la aceptación en el local (cuota en efectivo)
     const aceptada = await aceptar(e, t.admin, numero, credito(), { desdePortal: false });

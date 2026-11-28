@@ -14,6 +14,7 @@
 export { authService } from './auth.service';
 export { cargarReferencias, reintentarReferencias, suscribirReferencias, versionReferencias } from './referencias.service';
 export { empresaService } from './empresa.service';
+export { configuracionService } from './configuracion.service';
 export { rolesService, permisosService, usuariosService } from './seguridad.service';
 export {
   categoriasService,

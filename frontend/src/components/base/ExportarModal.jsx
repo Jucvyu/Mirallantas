@@ -3,6 +3,7 @@ import { Download, FileSpreadsheet, FileText, Sheet } from 'lucide-react';
 import AvisoError from './AvisoError';
 import Modal from './Modal';
 import { exportar } from '../../utils/exportar';
+import { useEmpresa } from '../../hooks/useEmpresa';
 
 const OPCIONES = [
   { formato: 'pdf', titulo: 'PDF', detalle: 'Para imprimir o enviar', icono: FileText, color: 'text-red-500' },
@@ -21,12 +22,14 @@ const OPCIONES = [
 export default function ExportarModal({ titulo, resumen, datos, onClose }) {
   const [generando, setGenerando] = useState(null);
   const [error, setError] = useState('');
+  // El PDF lleva el encabezado con los datos de la empresa
+  const { empresa } = useEmpresa();
 
   const elegir = async (formato, cerrar) => {
     setGenerando(formato);
     setError('');
     try {
-      await exportar(formato, { titulo, ...datos() });
+      await exportar(formato, { titulo, empresa, ...datos() });
       cerrar();
     } catch (e) {
       setError(e.message || 'No se pudo generar el archivo.');

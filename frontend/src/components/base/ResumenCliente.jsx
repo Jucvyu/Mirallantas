@@ -1,3 +1,4 @@
+import { direccionDeCliente } from '../../utils/direcciones';
 import { CreditCard, Mail, MapPin, Phone, UserRound } from 'lucide-react';
 
 /**
@@ -32,7 +33,7 @@ export default function ResumenCliente({ cliente }) {
         <Dato icono={CreditCard}>{documento}</Dato>
         <Dato icono={Phone}>{cliente.telefono}</Dato>
         <Dato icono={Mail}>{cliente.correo}</Dato>
-        <Dato icono={MapPin}>{cliente.direccion}</Dato>
+        <Dato icono={MapPin}>{direccionDeCliente(cliente)}</Dato>
       </div>
     </div>
   );

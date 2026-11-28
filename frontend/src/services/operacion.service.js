@@ -30,7 +30,11 @@ function conCambios(servicio) {
 function cotizacionHaciaApi(v, fila, { proveedores }) {
   return {
     proveedorId: idPorNombre(proveedores, v.proveedor, 'nombreRazonSocial'),
+    // Despacho por partes (solo se envían si llegan: la API recalcula la cobertura)
+    municipioEntrega: v.municipioEntrega?.trim() || undefined,
+    barrioEntrega: v.barrioEntrega === undefined ? undefined : v.barrioEntrega?.trim() || null,
     direccionEntrega: v.direccionEntrega,
+    detalleEntrega: v.detalleEntrega === undefined ? undefined : v.detalleEntrega?.trim() || null,
     motivoCancelacion: vacioANull(v.motivoCancelacion),
     estado: v.estado,
     estadoEntrega: v.estadoEntrega,
@@ -56,14 +60,18 @@ export const cotizacionesService = {
    * los precios se confirman al emitir y el método de pago se elige al
    * aceptar.
    *
-   *   datos: { clienteId, direccion, lineas }   (direccion = lugar de despacho)
+   *   datos: { clienteId, direccion: { municipio, barrio, direccion, detalle }, lineas }
    */
   crearDesdePanel(datos) {
+    const d = datos.direccion ?? {};
     return api('/cotizaciones', {
       metodo: 'POST',
       cuerpo: {
         clienteId: datos.clienteId,
-        direccionEntrega: datos.direccion,
+        municipioEntrega: d.municipio?.trim() || null,
+        barrioEntrega: d.barrio?.trim() || null,
+        direccionEntrega: d.direccion?.trim() || null,
+        detalleEntrega: d.detalle?.trim() || null,
         lineas: datos.lineas.map((l) => ({ tipo: 'producto', productoId: l.productoId, cantidad: l.cantidad })),
       },
     });
@@ -125,16 +133,21 @@ export const cotizacionesService = {
    * Solicitud de cotización que envía un cliente desde el portal (su
    * "carro"): llantas y cantidades, sin precios ni pago. El reencauche no
    * va aquí: se pide en su propia pantalla.
-   *   datos: { direccion, productos, claveIdempotencia }
+   *   datos: { direccion: { municipio, barrio, direccion, detalle }, productos, claveIdempotencia }
    */
   crearDesdePortal({ modoEntrega = 'Despacho', direccion, telefono, fechaRequerida, observaciones, productos, claveIdempotencia }) {
+    const recoge = modoEntrega === 'Recoge';
     return api('/cotizaciones', {
       // Si el envío se repite, la API devuelve la misma solicitud
       cabecerasExtra: conClave(claveIdempotencia),
       metodo: 'POST',
       cuerpo: {
         modoEntrega,
-        direccionEntrega: modoEntrega === 'Recoge' ? null : direccion,
+        // Dirección por partes: municipio, barrio, dirección y descripción
+        municipioEntrega: recoge ? null : direccion?.municipio?.trim() || null,
+        barrioEntrega: recoge ? null : direccion?.barrio?.trim() || null,
+        direccionEntrega: recoge ? null : direccion?.direccion?.trim() || null,
+        detalleEntrega: recoge ? null : direccion?.detalle?.trim() || null,
         telefonoContacto: telefono ?? null,
         fechaRequerida: fechaRequerida ?? null,
         observaciones: observaciones ?? null,
@@ -166,8 +179,8 @@ function ventaHaciaApi(v, fila, { proveedores = [], terceros = [] } = {}) {
     terceroId,
     fecha: v.fecha,
     metodoPago: v.metodoPago,
+    // A crédito, la API le suma el interés configurado
     total: parseCOP(v.total),
-    interes: parseCOP(v.interes),
     cuotaInicial: parseCOP(v.cuotaInicial),
     comprobante: v.comprobantePago || null,
   };
@@ -177,6 +190,15 @@ export const ventasService = {
   ...conCambios(
     crearServicio({ ruta: '/ventas', desdeApi: ventaDesdeApi, haciaApi: ventaHaciaApi, metodoEditar: 'PATCH' }),
   ),
+
+  /**
+   * Anula la venta con su motivo (las ventas no se editan). La API guarda
+   * quién, cuándo y por qué, y deja sin efecto su crédito si lo tenía.
+   */
+  async anular(numero, motivo) {
+    const { datos } = await api(`/ventas/${encodeURIComponent(numero)}/anular`, { metodo: 'POST', cuerpo: { motivo } });
+    return ventaDesdeApi(datos);
+  },
 
   /** Descarga el comprobante de la venta en PDF (el cliente, desde su portal). */
   descargarPdf: (numero, { desdePortal = false } = {}) =>

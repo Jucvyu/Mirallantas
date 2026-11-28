@@ -330,7 +330,7 @@ describe('Catálogo público y cotizaciones', () => {
 
   test('una cotización con una referencia funciona como siempre', async () => {
     const [una] = t.modelo.referencias;
-    const r = await post('/cotizaciones', { direccionEntrega: 'Calle 50 #45-12', lineas: [{ tipo: 'producto', productoId: una.id, cantidad: 2 }] }, t.maria);
+    const r = await post('/cotizaciones', { municipioEntrega: 'Medellín', direccionEntrega: 'Calle 50 #45-12', lineas: [{ tipo: 'producto', productoId: una.id, cantidad: 2 }] }, t.maria);
     assert.equal(r.estado, 201, JSON.stringify(r.cuerpo));
     const c = (await e.api(`/cotizaciones/${r.cuerpo.datos.numero}`, { token: t.admin })).cuerpo.datos;
     assert.equal(c.detalle[0].productoId, una.id);
@@ -346,7 +346,7 @@ describe('Catálogo público y cotizaciones', () => {
     const portal = (await e.api('/productos?porPagina=100', { token: t.maria })).cuerpo.datos;
     assert.ok(!portal.some((p) => p.modeloId === t.modelo.id));
     const [una] = t.modelo.referencias;
-    const cot = await post('/cotizaciones', { direccionEntrega: 'Calle 50 #45-12', lineas: [{ tipo: 'producto', productoId: una.id, cantidad: 1 }] }, t.maria);
+    const cot = await post('/cotizaciones', { municipioEntrega: 'Medellín', direccionEntrega: 'Calle 50 #45-12', lineas: [{ tipo: 'producto', productoId: una.id, cantidad: 1 }] }, t.maria);
     assert.equal(cot.estado, 422);
     // Sus medidas también quedan inactivas
     const { rows } = await e.db.query('SELECT bool_or(activo) AS alguna FROM producto WHERE modelo_id = $1', [t.modelo.id]);

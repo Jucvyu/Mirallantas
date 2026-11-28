@@ -62,7 +62,7 @@ function Tarjeta({ grupo, indice, base }) {
         </p>
 
         {/* Una sola línea de datos: así todas las tarjetas miden lo mismo */}
-        <div className="mt-3 flex min-h-[1.5rem] flex-wrap items-center gap-1.5 overflow-hidden">
+        <div className="mt-3 flex h-6 flex-nowrap items-center gap-1.5 overflow-hidden">
           {p.reencauchada ? (
             <>
               <span className="rounded-md bg-slate-500/15 px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">Única unidad</span>
