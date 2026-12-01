@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import Logo from '../../components/base/Logo';
 import ThemeToggle from '../../components/base/ThemeToggle';
 import { SECCIONES } from './contenido';
+import { useRutaAcceder } from '../../hooks/useRutaAcceder';
 
 /**
  * Menú del landing: barra de vidrio flotante y fija arriba, con anclas a
@@ -11,6 +12,8 @@ import { SECCIONES } from './contenido';
  * En pantallas pequeñas las anclas pasan a un menú desplegable.
  */
 export default function LandingNavbar() {
+  // Con la sesión activa, "Acceder" lleva directo al dashboard o al portal
+  const rutaAcceder = useRutaAcceder();
   const [abierto, setAbierto] = useState(false);
 
   // El menú móvil se cierra con Escape
@@ -51,7 +54,7 @@ export default function LandingNavbar() {
         <div className="flex items-center gap-2">
           <ThemeToggle />
           <Link
-            to="/login"
+            to={rutaAcceder}
             className="ml-pulsable inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-400 px-4 py-2.5 text-sm font-bold text-slate-900 hover:bg-amber-300"
           >
             Acceder <ArrowRight size={15} aria-hidden="true" className="hidden sm:block" />

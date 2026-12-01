@@ -2,6 +2,7 @@ import { ArrowRight, LayoutGrid } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import Logo from '../base/Logo';
 import ThemeToggle from '../base/ThemeToggle';
+import { useRutaAcceder } from '../../hooks/useRutaAcceder';
 
 // Secciones de la página de inicio. Empiezan por "/" para que también
 // funcionen desde el login (llevan a la página de inicio y bajan a la sección).
@@ -14,6 +15,8 @@ const LINKS = [
 
 /** Menú de la página de inicio, del catálogo público y del login. */
 export default function PublicNavbar() {
+  // Con la sesión activa, "Acceder" lleva directo al dashboard o al portal
+  const rutaAcceder = useRutaAcceder();
   // En el login no hace falta el botón "Acceder": ya estás ahí
   const { pathname } = useLocation();
   const enLogin = pathname === '/login';
@@ -68,7 +71,7 @@ export default function PublicNavbar() {
           <ThemeToggle />
           {!enLogin && (
             <Link
-              to="/login"
+              to={rutaAcceder}
               className="ml-pulsable inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-amber-300 sm:px-4"
             >
               Acceder <ArrowRight size={15} aria-hidden="true" className="hidden sm:block" />

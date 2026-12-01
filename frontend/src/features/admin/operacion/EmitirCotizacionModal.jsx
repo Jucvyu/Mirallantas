@@ -134,8 +134,60 @@ export default function EmitirCotizacionModal({ cotizacion: inicial, onEmitida, 
     cambiarReparto(id, actuales.map((p, i) => (i === idx ? { ...p, ...cambios } : p)));
   };
 
-  const agregarProveedor = (id) => cambiarReparto(id, [...filas[id].proveedores, proveedorFila()]);
-  const quitarProveedor = (id, idx) => cambiarReparto(id, filas[id].proveedores.filter((_, i) => i !== idx));
+  /** Llantas de la línea: lo que debe sumar el reparto entre proveedores. */
+  const totalDe = (id) => llantas.find((l) => l.lineaId === id)?.cantidad ?? 1;
+
+  /**
+   * Cambia la cantidad de un proveedor y reacomoda las demás para que el
+   * reparto siempre sume las llantas de la línea: la cantidad escrita se
+   * limita (cada proveedor lleva al menos 1) y lo que sobra o falta se
+   * reparte entre los demás, empezando por el siguiente.
+   */
+  const cambiarCantidad = (id, idx, texto) => {
+    const actuales = filas[id].proveedores;
+    const digitos = String(texto).replace(/\D/g, '');
+    // Mientras borra para escribir otro número, el campo puede quedar vacío
+    if (!digitos) return cambiarProveedor(id, idx, { cantidad: '' });
+    const total = totalDe(id);
+    const otros = actuales.length - 1;
+    const cantidad = Math.min(Math.max(1, Number(digitos)), total - otros);
+    // Los demás, desde el siguiente (en círculo), se quedan con lo restante
+    const orden = Array.from({ length: otros }, (_, k) => (idx + 1 + k) % actuales.length);
+    const nuevas = actuales.map((p) => ({ ...p }));
+    nuevas[idx].cantidad = cantidad;
+    let restante = total - cantidad;
+    orden.forEach((i, k) => {
+      const quedanDespues = orden.length - k - 1;
+      const valor = k === orden.length - 1 ? restante : Math.min(Math.max(1, Number(nuevas[i].cantidad) || 1), restante - quedanDespues);
+      nuevas[i].cantidad = valor;
+      restante -= valor;
+    });
+    cambiarReparto(id, nuevas);
+  };
+
+  /** Otro proveedor (no más que llantas): se le pasa 1 llanta del que más tiene. */
+  const agregarProveedor = (id) => {
+    const actuales = filas[id].proveedores;
+    if (actuales.length >= totalDe(id)) return;
+    const nuevas = actuales.map((p) => ({ ...p, cantidad: Number(p.cantidad) || 1 }));
+    const mayor = nuevas.reduce((m, p, i) => (p.cantidad > nuevas[m].cantidad ? i : m), 0);
+    nuevas[mayor].cantidad -= 1;
+    cambiarReparto(id, [...nuevas, proveedorFila('', 1)]);
+  };
+
+  /** Quita un proveedor: sus llantas pasan al siguiente (o al anterior si era el último). */
+  const quitarProveedor = (id, idx) => {
+    const actuales = filas[id].proveedores;
+    if (actuales.length <= 1) return;
+    const destino = idx < actuales.length - 1 ? idx + 1 : idx - 1;
+    const nuevas = actuales.map((p, i) =>
+      i === destino ? { ...p, cantidad: (Number(p.cantidad) || 0) + (Number(actuales[idx].cantidad) || 0) } : p,
+    );
+    const quedan = nuevas.filter((_, i) => i !== idx);
+    // Con un solo proveedor, él lleva todas las llantas
+    if (quedan.length === 1) quedan[0] = { ...quedan[0], cantidad: totalDe(id) };
+    cambiarReparto(id, quedan);
+  };
 
   /** Precio de compra de referencia de una llanta: el más alto del reparto. */
   const compraDe = (proveedoresLinea) => Math.max(0, ...proveedoresLinea.map((p) => aNumero(p.compra)));
@@ -384,9 +436,7 @@ export default function EmitirCotizacionModal({ cotizacion: inicial, onEmitida, 
                               inputMode="numeric"
                               value={p.cantidad}
                               aria-label={`Cantidad del proveedor ${i + 1}`}
-                              onChange={(ev) =>
-                                cambiarProveedor(l.lineaId, i, { cantidad: Number(String(ev.target.value).replace(/\D/g, '')) || '' })
-                              }
+                              onChange={(ev) => cambiarCantidad(l.lineaId, i, ev.target.value)}
                               className={`${INPUT} ${ep.cantidad ? BORDER_ERR : BORDER_OK} text-center tabular-nums`}
                             />
                           </div>
@@ -455,13 +505,20 @@ export default function EmitirCotizacionModal({ cotizacion: inicial, onEmitida, 
                   })}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => agregarProveedor(l.lineaId)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400"
-                    >
-                      <Plus size={14} /> Agregar otro proveedor
-                    </button>
+                    {/* No más proveedores que llantas: cada uno lleva al menos una */}
+                    {reparto.length < l.cantidad ? (
+                      <button
+                        type="button"
+                        onClick={() => agregarProveedor(l.lineaId)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400"
+                      >
+                        <Plus size={14} /> Agregar otro proveedor
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                        {l.cantidad === 1 ? 'Una sola llanta: un proveedor.' : `Ya hay un proveedor por cada llanta (${l.cantidad}).`}
+                      </span>
+                    )}
                     <p className="text-[11px] text-slate-400 dark:text-slate-500">
                       {varios ? 'La ganancia se calcula sobre la compra más alta · ' : ''}
                       Sugerida: {GANANCIA_POR_DEFECTO} %

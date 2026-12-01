@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import { statusClass } from '../Badge';
+import { useProcesando } from '../../../hooks/useProcesando';
 
 /**
  * Estado editable directamente desde el listado.
@@ -11,6 +12,9 @@ import { statusClass } from '../Badge';
  * `flow` define el flujo permitido ({ estado: [siguientes] }): si llega, el
  * desplegable solo ofrece las transiciones válidas desde el estado actual,
  * y los estados finales quedan bloqueados.
+ *
+ * Si `onChange` devuelve una promesa (la petición a la API), mientras
+ * responde se ve un skeleton y no se puede volver a cambiar (evita dobles clics).
  */
 export default function StatusSelect({ value, options, onChange, flow, label = 'Estado' }) {
   const color = statusClass(value);
@@ -18,6 +22,16 @@ export default function StatusSelect({ value, options, onChange, flow, label = '
   // Con flujo definido, las opciones se recortan a las transiciones válidas
   const disponibles = flow ? flow[value] ?? [] : options;
   const esFinal = Boolean(flow) && disponibles.length === 0;
+  const [procesando, cambiar] = useProcesando(onChange);
+
+  if (procesando) {
+    return (
+      <span role="status" aria-label={`${label}: actualizando`} className="inline-flex cursor-wait">
+        <span aria-hidden="true" className="block h-6 w-24 animate-pulse rounded-md bg-slate-200 dark:bg-white/10" />
+        <span className="sr-only">Actualizando</span>
+      </span>
+    );
+  }
 
   if (!disponibles || !onChange || esFinal) {
     return (
@@ -32,7 +46,7 @@ export default function StatusSelect({ value, options, onChange, flow, label = '
       <select
         aria-label={label}
         value={value ?? ''}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => cambiar(e.target.value)}
         onClick={(e) => e.stopPropagation()}
         className="cursor-pointer appearance-none rounded-md bg-transparent py-1 pl-2.5 pr-7 text-xs font-semibold text-current focus:outline-none focus:ring-2 focus:ring-amber-400/50"
       >

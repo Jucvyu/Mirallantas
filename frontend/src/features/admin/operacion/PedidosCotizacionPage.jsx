@@ -9,7 +9,6 @@ import MotivoModal from '../../../components/base/MotivoModal';
 import {
   estadosCotizacion,
   ESTADO_COTIZACION_COMPLETADA,
-  FLUJO_ESTADOS_COTIZACION,
   estadosEntrega,
   ESTADOS_PAGO,
   ETAPAS_COTIZACION,
@@ -187,8 +186,9 @@ export default function PedidosCotizacionPage() {
         titleKey="cliente"
         canView={false}
         statusOptions={estadosCotizacion}
-        // Sin aceptar por el cliente, lo único permitido es cancelarla (con motivo)
-        statusFlow={(row) => (row.etapa === 'Aceptada' ? FLUJO_ESTADOS_COTIZACION : { [row.estado]: ['Rechazada'] })}
+        // El estado no se cambia a mano: al terminar la venta pasa solo a
+        // "Completada". Sin aceptar por el cliente, solo se puede cancelar (con motivo)
+        statusFlow={(row) => (row.etapa === 'Aceptada' ? {} : { [row.estado]: ['Rechazada'] })}
         filters={[
           { key: 'etapa', label: 'Etapa', options: ETAPAS_COTIZACION },
           { key: 'estado', label: 'Estado', options: estadosCotizacion },

@@ -102,54 +102,60 @@ function SinDato() {
   return <span className="text-xs text-slate-400 dark:text-slate-500">—</span>;
 }
 
-/** Cuántas líneas se ven en la tarjeta; el resto queda en "Ver detalle completo". */
-const LINEAS_VISIBLES = 4;
-
 /**
- * Llantas (y servicios) de la cotización dentro de su tarjeta: nombre,
- * medida y cantidad y, cuando ya tiene precios, el valor unitario y el
- * subtotal. Mientras es solicitud, el precio dice "Por confirmar".
+ * Detalle de la cotización en tabla (dentro de "Ver detalle completo"):
+ * producto o servicio, medida, cantidad, precio unitario y subtotal. Mientras
+ * es solicitud, el precio dice "Por confirmar".
  */
-function LineasDeCotizacion({ cotizacion: c }) {
+function TablaDetalle({ cotizacion: c }) {
   const conPrecio = c.etapa !== 'Solicitud';
-  const visibles = c.detalle.slice(0, LINEAS_VISIBLES);
-  const ocultas = c.detalle.length - visibles.length;
+  const th = 'px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500';
+  const td = 'px-3 py-2.5 align-top text-xs text-slate-700 dark:text-slate-200';
   return (
-    <div className="mt-3">
-      <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-        <Package size={12} /> {c.items} {c.items === 1 ? 'llanta' : 'llantas'}
-      </p>
-      <ul className="mt-1.5 divide-y divide-slate-200/70 rounded-lg border border-slate-200/80 bg-white/50 dark:divide-white/5 dark:border-white/10 dark:bg-white/[0.02]">
-        {visibles.map((l, i) => (
-          <li key={l.lineaId ?? i} className="flex items-start justify-between gap-3 px-3 py-2">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-100" title={l.nombre}>
-                {l.nombre}
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {[l.medida, `${l.cantidad} und.`, l.codigo].filter(Boolean).join(' · ')}
-              </p>
-            </div>
-            <div className="shrink-0 text-right">
-              {conPrecio && l.precioUnitarioValor > 0 ? (
-                <>
-                  <p className="text-xs font-bold tabular-nums text-slate-900 dark:text-white">{l.subtotal}</p>
-                  <p className="text-[10px] tabular-nums text-slate-500 dark:text-slate-400">{l.unitario} c/u</p>
-                </>
-              ) : (
-                <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                  {l.tipo === 'servicio' ? 'En el servicio' : 'Por confirmar'}
-                </p>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-      {ocultas > 0 && (
-        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-          y {ocultas} {ocultas === 1 ? 'línea más' : 'líneas más'} en el detalle completo
-        </p>
-      )}
+    <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-white/10">
+      <table className="min-w-full divide-y divide-slate-200/70 dark:divide-white/5">
+        <thead className="bg-slate-50 dark:bg-white/[0.03]">
+          <tr>
+            <th className={`${th} text-left`}>Producto / servicio</th>
+            <th className={`${th} text-left`}>Medida</th>
+            <th className={`${th} text-center`}>Cant.</th>
+            <th className={`${th} text-right`}>Precio unit.</th>
+            <th className={`${th} text-right`}>Subtotal</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-200/70 bg-white/60 dark:divide-white/5 dark:bg-transparent">
+          {c.detalle.map((l, i) => {
+            const conValor = conPrecio && l.precioUnitarioValor > 0;
+            const sinValor = l.tipo === 'servicio' ? 'En el servicio' : 'Por confirmar';
+            return (
+              <tr key={l.lineaId ?? i}>
+                <td className={td}>
+                  <p className="font-bold text-slate-800 dark:text-slate-100">{l.nombre}</p>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                    {[l.tipo === 'servicio' ? 'Servicio' : 'Producto', l.codigo].filter(Boolean).join(' · ')}
+                  </p>
+                </td>
+                <td className={`${td} whitespace-nowrap`}>{l.medida || '—'}</td>
+                <td className={`${td} text-center tabular-nums`}>{l.cantidad}</td>
+                <td className={`${td} whitespace-nowrap text-right tabular-nums`}>{conValor ? l.unitario : sinValor}</td>
+                <td className={`${td} whitespace-nowrap text-right font-bold tabular-nums text-slate-900 dark:text-white`}>
+                  {conValor ? l.subtotal : '—'}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot className="bg-slate-50 dark:bg-white/[0.03]">
+          <tr>
+            <td colSpan={4} className="px-3 py-2.5 text-right text-xs font-bold text-slate-600 dark:text-slate-300">
+              Total
+            </td>
+            <td className="whitespace-nowrap px-3 py-2.5 text-right text-sm font-bold tabular-nums text-slate-900 dark:text-white">
+              {conPrecio ? c.total : 'Por confirmar'}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
     </div>
   );
 }
@@ -334,9 +340,10 @@ export default function ClientPedidosPage() {
                 </p>
               </div>
 
-              {/* ---- Qué pidió: cada llanta con su medida, cantidad y precio,
-                   sin tener que abrir el detalle ---- */}
-              <LineasDeCotizacion cotizacion={c} />
+              {/* El detalle de lo pedido (en tabla) queda en "Ver detalle completo" */}
+              <p className="mt-3 flex items-center gap-1.5 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-white/5 dark:text-slate-400">
+                <Eye size={13} className="shrink-0" /> Para más detalles dale en &quot;Ver detalle completo&quot;.
+              </p>
 
               <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                 <CreditCard size={13} /> {c.metodoPago || 'Se elige al aceptar la cotización'}
@@ -490,9 +497,24 @@ export default function ClientPedidosPage() {
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
                     Productos y servicios
                   </p>
+                  <div className="mt-2">
+                    <TablaDetalle cotizacion={c} />
+                  </div>
 
-                  <ul className="mt-2 divide-y divide-slate-200/70 rounded-lg border border-slate-200 bg-white/60 dark:divide-white/5 dark:border-white/10 dark:bg-transparent">
+                  {/* Seguimiento de cada reencauche (pago, revisión de la carcasa, estado) */}
+                  {c.detalle.some((l) => l.tipo === 'servicio' && l.solicitudDatos) && (
+                    <p className="mt-4 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+                      Seguimiento del reencauche
+                    </p>
+                  )}
+                  <ul
+                    className={`mt-2 divide-y divide-slate-200/70 rounded-lg border border-slate-200 bg-white/60 dark:divide-white/5 dark:border-white/10 dark:bg-transparent ${
+                      c.detalle.some((l) => l.tipo === 'servicio' && l.solicitudDatos) ? '' : 'hidden'
+                    }`}
+                  >
                     {c.detalle.map((linea, i) => {
+                      // Las llantas ya están en la tabla: aquí solo los reencauches con su seguimiento
+                      if (!(linea.tipo === 'servicio' && linea.solicitudDatos)) return null;
                       const claveServicio = `${c.id}-${i}`;
                       const servicioAbierto = Boolean(serviciosAbiertos[claveServicio]);
                       const esServicio = linea.tipo === 'servicio';
