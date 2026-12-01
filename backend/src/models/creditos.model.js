@@ -199,7 +199,35 @@ export async function cambiarActivo(numero, activo) {
 
 /** Descuenta un abono confirmado del saldo del crédito. */
 export async function descontarSaldo(db, creditoId, monto) {
-  await db.query('UPDATE credito SET saldo_pendiente = saldo_pendiente - $1 WHERE id = $2', [monto, creditoId]);
+  const { rows } = await db.query(
+    `UPDATE credito SET saldo_pendiente = saldo_pendiente - $1 WHERE id = $2
+     RETURNING numero, cliente_id AS "clienteId", saldo_pendiente AS saldo, monto_total AS "montoTotal"`,
+    [monto, creditoId],
+  );
+  const credito = rows[0];
+  // Con este pago quedó en cero: se le avisa que ya pagó todo y puede pedir otro
+  if (credito && monto > 0 && credito.saldo === 0) await avisarPagado(db, credito);
+}
+
+/** Aviso (portal y correo) de que el crédito quedó pagado en su totalidad. */
+async function avisarPagado(db, credito) {
+  await notificaciones.crear(
+    {
+      clienteId: credito.clienteId,
+      titulo: `¡Pagaste todo tu crédito! · ${credito.numero}`,
+      mensaje: `Tu crédito ${credito.numero} ya está pagado en su totalidad. Si lo necesitas, ya puedes solicitar otro crédito.`,
+      enlace: '/portal/cartera',
+      tipo: 'exito',
+    },
+    db,
+  );
+  await correos.encolar(db, {
+    clienteId: credito.clienteId,
+    tipo: 'credito-pagado',
+    referencia: credito.numero,
+    datos: { montoTotal: credito.montoTotal },
+    clave: `credito-pagado:${credito.numero}`,
+  });
 }
 
 /** Devuelve saldo a un crédito (al rechazar un abono que estaba confirmado). */

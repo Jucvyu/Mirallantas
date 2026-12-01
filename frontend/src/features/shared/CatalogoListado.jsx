@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, Check, Search, ShoppingCart, SlidersHorizontal } from 'lucide-react';
 import AvisoError from '../../components/base/AvisoError';
 import Dropdown from '../../components/base/Dropdown';
 import LiquidGlass from '../../components/base/LiquidGlass';
@@ -46,8 +46,16 @@ function resumenVariantes(referencias) {
 const rutaDetalle = (base, p) => (p.reencauchada ? `${base}/unidad/${p.id}` : `${base}/${p.modeloId}`);
 
 /** Tarjeta de un producto: igual de alta que todas, sin ficha técnica. */
-function Tarjeta({ grupo, indice, base }) {
+function Tarjeta({ grupo, indice, base, onAgregar }) {
   const p = grupo.base;
+  // Confirmación breve en el botón "Agregar" (cuando se agregó sin abrir el modal)
+  const [agregada, setAgregada] = useState(false);
+  const agregar = () => {
+    if (onAgregar(grupo)) {
+      setAgregada(true);
+      setTimeout(() => setAgregada(false), 1800);
+    }
+  };
   const { texto, posiciones } = resumenVariantes(grupo.referencias);
   const contenido = (
     <>
@@ -84,25 +92,52 @@ function Tarjeta({ grupo, indice, base }) {
           )}
         </div>
 
-        <div className="mt-auto pt-4">
-          <span className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-400 py-2 text-xs font-bold text-amber-700 transition-colors group-hover:bg-amber-400 group-hover:text-slate-900 dark:text-amber-400">
-            Ver producto <ArrowRight size={14} aria-hidden="true" />
-          </span>
-        </div>
+        {/* Sin "Agregar" (catálogo público), toda la tarjeta lleva al producto */}
+        {!onAgregar && (
+          <div className="mt-auto pt-4">
+            <span className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-400 py-2 text-xs font-bold text-amber-700 transition-colors group-hover:bg-amber-400 group-hover:text-slate-900 dark:text-amber-400">
+              Ver producto <ArrowRight size={14} aria-hidden="true" />
+            </span>
+          </div>
+        )}
       </div>
     </>
   );
+
+  const etiqueta = p.reencauchada ? `Ver ${p.descripcion || p.nombre}` : `Ver ${p.marca} ${p.nombre}`;
 
   return (
     // Lista larga: vidrio sin desenfoque (más barato con muchas tarjetas)
     <LiquidGlass as="article" variante="pastel" blur={false} inclinacion={4} indice={Math.min(indice, 8)} className="group flex h-full flex-col overflow-hidden">
       <Link
         to={rutaDetalle(base, p)}
-        aria-label={p.reencauchada ? `Ver ${p.descripcion || p.nombre}` : `Ver ${p.marca} ${p.nombre}`}
-        className="flex h-full flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+        aria-label={etiqueta}
+        className="flex flex-1 flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
       >
         {contenido}
       </Link>
+      {/* Portal: ver el producto o agregarlo al carro sin abrirlo */}
+      {onAgregar && (
+        <div className="grid grid-cols-2 gap-2 px-4 pb-4">
+          <Link
+            to={rutaDetalle(base, p)}
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-amber-400 py-2 text-xs font-bold text-amber-700 transition-colors hover:bg-amber-400/10 dark:text-amber-400"
+          >
+            Ver producto <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+          <button
+            type="button"
+            onClick={agregar}
+            aria-label={`Agregar ${p.marca} ${p.nombre} al carro`}
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors ${
+              agregada ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-900 hover:bg-amber-300'
+            }`}
+          >
+            {agregada ? <Check size={14} aria-hidden="true" /> : <ShoppingCart size={14} aria-hidden="true" />}
+            {agregada ? 'Agregada' : 'Agregar'}
+          </button>
+        </div>
+      )}
     </LiquidGlass>
   );
 }
@@ -121,8 +156,10 @@ function Tarjeta({ grupo, indice, base }) {
  *   base        ruta del catálogo: '/catalogo' o '/portal/catalogo' (el detalle cuelga de ahí)
  *   columnas    clases de la grilla
  *   limite      (opcional) cuántas tarjetas mostrar antes de "Ver más"
+ *   onAgregar   (opcional, portal) (grupo) => boolean — botón "Agregar" en
+ *               cada tarjeta; devuelve true si ya quedó en el carro
  */
-export default function CatalogoListado({ productos, cargando, error, base, columnas, limite }) {
+export default function CatalogoListado({ productos, cargando, error, base, columnas, limite, onAgregar }) {
   const [query, setQuery] = useState('');
   const [mostrar, setMostrar] = useState(limite);
   // Cada filtro guarda un arreglo: se pueden marcar varias opciones
@@ -203,7 +240,7 @@ export default function CatalogoListado({ productos, cargando, error, base, colu
             </div>
           ))}
         {visibles.map((g, i) => (
-          <Tarjeta key={g.clave} grupo={g} indice={i} base={base} />
+          <Tarjeta key={g.clave} grupo={g} indice={i} base={base} onAgregar={onAgregar} />
         ))}
       </div>
 

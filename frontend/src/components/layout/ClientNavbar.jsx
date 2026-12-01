@@ -65,7 +65,10 @@ export default function ClientNavbar({ profile, onEditarPerfil, onSeguridad }) {
   return (
     <header className="sticky top-0 z-20 ml-glass border-b">
       <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <Logo size="sm" />
+        {/* El logo lleva a la página de inicio (landing) */}
+        <Link to="/" aria-label="Ir a la página de inicio de Mirallantas" className="shrink-0 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
+          <Logo size="sm" />
+        </Link>
 
         {/* Navegación de escritorio */}
         <nav className="hidden flex-1 items-center gap-1 overflow-x-auto lg:flex">

@@ -172,6 +172,27 @@ describe('Crédito y abonos', () => {
   });
 });
 
+describe('Crédito pagado en su totalidad', () => {
+  test('el último pago avisa que ya pagó todo y puede pedir otro crédito (una sola vez)', async () => {
+    const venta = (await obtener(`/cotizaciones/${t.credito}`)).venta;
+    const { credito } = await obtener(`/ventas/${venta}`);
+    const { saldoPendiente } = await obtener(`/creditos/${credito}`);
+    assert.ok(saldoPendiente > 0);
+    await correosNuevos();
+
+    const r = await post('/abonos', { factura: venta, monto: saldoPendiente, medioPago: 'Efectivo' });
+    assert.equal(r.estado, 201, JSON.stringify(r.cuerpo));
+    const nuevos = await correosNuevos();
+    const pagado = nuevos.find((c) => /Pagaste todo tu crédito/.test(c.asunto));
+    assert.ok(pagado, 'llega el correo de crédito pagado');
+    assert.match(pagado.html, /puedes solicitar otro/);
+    assert.ok(nuevos.some((c) => /Abono confirmado/.test(c.asunto)));
+
+    const avisos = (await e.api('/portal/notificaciones', { token: t.luis })).cuerpo.datos.notificaciones;
+    assert.ok(avisos.some((n) => n.titulo.includes('Pagaste todo tu crédito')));
+  });
+});
+
 describe('Robustez', () => {
   test('sin correo registrado queda "Sin correo" y no se reintenta', async () => {
     const cliente = (await obtener(`/cotizaciones/${t.numero}`)).clienteId;

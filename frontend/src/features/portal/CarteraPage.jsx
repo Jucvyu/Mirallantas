@@ -74,6 +74,16 @@ export default function CarteraPage() {
         <StatCard label="CRÉDITOS" value={String(creditos.length)} sub={`${solicitudes.length} solicitudes`} icon="FileText" accent="blue" />
       </div>
 
+      {/* Pagó todo su último crédito: se le dice que ya puede pedir otro */}
+      {!tieneCredito && creditos.length > 0 && condicion(creditos[0]) === 'Pagado' && (
+        <p
+          role="status"
+          className="mt-5 rounded-xl border border-emerald-400/50 bg-emerald-500/5 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300"
+        >
+          ¡Todo tu crédito {creditos[0].id} ya fue pagado! Como no tienes un crédito abierto, puedes solicitar otro cuando lo necesites.
+        </p>
+      )}
+
       {/* ================= Créditos ================= */}
       {tieneCredito && (
         <p className="mt-5 rounded-xl border border-red-400/40 bg-red-500/5 px-4 py-3 text-xs font-medium text-red-600 dark:text-red-400">

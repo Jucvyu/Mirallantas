@@ -44,6 +44,8 @@ export default function RegistrarAbonoModal({ creditoId, reintento = null, onSub
   const [metodo, setMetodo] = useState(reintento?.metodoPago ?? '');
   const [soporte, setSoporte] = useState('');
   const [errorArchivo, setErrorArchivo] = useState('');
+  // Se avisa cuando el monto se ajustó solo al total pendiente
+  const [ajustado, setAjustado] = useState(false);
   const fileInput = useRef(null);
 
   const { creditos } = usePortal();
@@ -175,7 +177,14 @@ export default function RegistrarAbonoModal({ creditoId, reintento = null, onSub
                   id="ab-monto"
                   value={monto}
                   inputMode="numeric"
-                  onChange={(e) => !pagoTotalObligatorio && setMonto(formatoMiles(e.target.value))}
+                  onChange={(e) => {
+                    if (pagoTotalObligatorio) return;
+                    // Más que lo que se debe: se pone el total pendiente
+                    const escrito = parseCOP(e.target.value);
+                    const pasa = credito && saldoActual > 0 && escrito > saldoActual;
+                    setAjustado(Boolean(pasa));
+                    setMonto(formatoMiles(pasa ? String(saldoActual) : e.target.value));
+                  }}
                   readOnly={pagoTotalObligatorio}
                   placeholder="500000"
                   className={`${INPUT} ${errors.monto ? BORDER_ERR : BORDER_OK} pl-7 ${pagoTotalObligatorio ? 'cursor-not-allowed opacity-70' : ''}`}
@@ -183,6 +192,10 @@ export default function RegistrarAbonoModal({ creditoId, reintento = null, onSub
               </div>
               {errors.monto ? (
                 <p className="mt-1 text-xs font-medium text-red-500">{errors.monto}</p>
+              ) : ajustado ? (
+                <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                  El monto superaba lo que debes: lo ajustamos al total pendiente ({formatCOP(saldoActual)}). Con este abono pagas todo tu crédito.
+                </p>
               ) : pagoTotalObligatorio ? (
                 <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">
                   El saldo es menor a {formatCOP(ABONO_MINIMO)}: este último abono debe pagar el total pendiente.
