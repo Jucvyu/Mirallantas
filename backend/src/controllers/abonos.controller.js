@@ -2,6 +2,7 @@ import { enTransaccion } from '../db.js';
 import { claveIdempotencia } from '../middleware/idempotencia.js';
 import { HttpError } from '../errores.js';
 import * as abonosModel from '../models/abonos.model.js';
+import * as correos from '../models/correosCliente.model.js';
 import * as creditosModel from '../models/creditos.model.js';
 import * as ventasModel from '../models/ventas.model.js';
 import * as notificaciones from '../models/notificaciones.model.js';
@@ -77,6 +78,14 @@ export async function registrarEnFactura(req, res) {
       montoTransferencia: esMixto ? datos.montoTransferencia : null,
     });
     await creditosModel.descontarSaldo(db, factura.credito_id, datos.monto);
+    // Lo registró el asesor y ya entra confirmado: el correo lo dice así
+    await correos.encolar(db, {
+      clienteId: factura.cliente_id,
+      tipo: 'abono-confirmado',
+      referencia: nuevo,
+      datos: { monto: datos.monto, medioPago: datos.medioPago, credito: factura.numero, saldo: factura.saldo_pendiente - datos.monto },
+      clave: `abono-revisado:${nuevo}`,
+    });
     // La venta a crédito refleja lo confirmado: sube con este abono
     await ventasModel.recalcularTotalCredito(db, factura.venta_id);
     await notificaciones.crear(
@@ -169,6 +178,22 @@ export async function actualizar(req, res) {
             },
         db,
       );
+      // Correo al cliente con el resultado (si se corrige después, sale uno nuevo)
+      const saldo =
+        abono.saldo_pendiente +
+        (cambios.estado === 'Confirmado' ? -abono.monto : abono.estado === 'Confirmado' ? abono.monto : 0);
+      await correos.encolar(db, {
+        clienteId: abono.cliente_id,
+        tipo: cambios.estado === 'Confirmado' ? 'abono-confirmado' : 'abono-rechazado',
+        referencia: abono.numero,
+        datos: {
+          monto: abono.monto,
+          medioPago: cambios.medioPago ?? abono.metodo_pago,
+          credito: abono.credito_numero,
+          saldo,
+          motivo,
+        },
+      });
     }
   });
 

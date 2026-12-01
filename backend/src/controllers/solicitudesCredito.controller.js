@@ -4,6 +4,7 @@ import { clienteDeSesion } from '../middleware/auth.js';
 import * as cotizacionesModel from '../models/cotizaciones.model.js';
 import * as configuracionModel from '../models/configuracion.model.js';
 import * as creditosModel from '../models/creditos.model.js';
+import * as correos from '../models/correosCliente.model.js';
 import * as notificaciones from '../models/notificaciones.model.js';
 import { POOL } from '../models/listado.model.js';
 import * as solicitudesModel from '../models/solicitudesCredito.model.js';
@@ -53,6 +54,13 @@ export async function crear(req, res) {
   await exigirSinCreditoAbierto(POOL, clienteId);
 
   const numero = await solicitudesModel.crear({ clienteId, monto: datos.monto, plazoDias: datos.plazoDias });
+  await correos.encolar(POOL, {
+    clienteId,
+    tipo: 'credito-solicitado',
+    referencia: numero,
+    datos: { monto: datos.monto, plazoDias: datos.plazoDias },
+    clave: `credito-solicitado:${numero}`,
+  });
   enviarDato(res, await solicitudesModel.buscarPorNumero(numero), 201);
 }
 
@@ -163,6 +171,20 @@ export async function revisar(req, res) {
           },
       db,
     );
+    const deCotizacion = solicitud.cotizacion_id ? await cotizacionesModel.fila(db, solicitud.cotizacion_id) : null;
+    await correos.encolar(db, {
+      clienteId: solicitud.cliente_id,
+      tipo: estado === 'Aprobada' ? 'credito-aprobado' : 'credito-rechazado',
+      referencia: solicitud.numero,
+      datos: {
+        monto: solicitud.monto,
+        plazoDias: solicitud.plazo_dias,
+        cotizacion: deCotizacion?.numero ?? null,
+        cuotaInicial: estado === 'Aprobada' && deCotizacion?.cuota_inicial > 0 ? deCotizacion.cuota_inicial : null,
+        motivo: estado === 'Rechazada' ? motivo : null,
+      },
+      clave: `credito-revisado:${solicitud.numero}`,
+    });
   });
 
   enviarDato(res, await solicitudesModel.buscarPorNumero(req.params.numero));

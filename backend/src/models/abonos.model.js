@@ -61,7 +61,8 @@ export async function buscarPorNumero(numero) {
  */
 export async function bloquearConCredito(db, numero) {
   const { rows } = await db.query(
-    `SELECT a.id, a.numero, a.estado, a.monto, a.credito_id, cr.saldo_pendiente, cr.cliente_id,
+    `SELECT a.id, a.numero, a.estado, a.monto, a.metodo_pago, a.credito_id, cr.numero AS credito_numero,
+            cr.saldo_pendiente, cr.cliente_id,
             cr.cotizacion_id, cr.venta_id, cr.anulado_en, a.monto_efectivo, a.monto_transferencia
        FROM abono a JOIN credito cr ON cr.id = a.credito_id
       WHERE a.numero = $1

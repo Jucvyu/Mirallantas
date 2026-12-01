@@ -10,12 +10,13 @@ import { POOL } from './listado.model.js';
 const SELECT = `id, monto, metodo_pago AS "medioPago", comprobante, estado, motivo,
   creado_en AS fecha, revisado_en AS "revisadoEn"`;
 
-/** Registra una consignación "En revisión". */
+/** Registra una consignación "En revisión". Devuelve su id. */
 export async function crear(db, { cotizacionId, monto, medioPago, comprobante }) {
-  await db.query(
-    'INSERT INTO pago_cotizacion (cotizacion_id, monto, metodo_pago, comprobante) VALUES ($1, $2, $3, $4)',
+  const { rows } = await db.query(
+    'INSERT INTO pago_cotizacion (cotizacion_id, monto, metodo_pago, comprobante) VALUES ($1, $2, $3, $4) RETURNING id',
     [cotizacionId, monto, medioPago, comprobante ?? null],
   );
+  return rows[0].id;
 }
 
 /** Historial de una cotización, del más nuevo al más viejo. */

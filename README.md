@@ -51,7 +51,7 @@ El `package.json` de la raíz no instala nada: solo trae atajos (`npm run dev`, 
 | [cors](https://github.com/expressjs/cors) | 2 | Permite que solo el frontend autorizado llame a la API. |
 | [express-rate-limit](https://github.com/express-rate-limit/express-rate-limit) | 8 | Limita las solicitudes por IP y los intentos de inicio de sesión (contra fuerza bruta). |
 | [cloudinary](https://cloudinary.com/documentation/node_integration) | 2 | Guarda las imágenes subidas (fotos y comprobantes) fuera de la base. |
-| [Brevo](https://brevo.com) (API HTTP) | — | Envía el código para recuperar la contraseña (sin librería: `fetch` nativo de Node; va por HTTPS porque Render gratis bloquea SMTP). |
+| [Brevo](https://brevo.com) (API HTTP) | — | Envía el código para recuperar la contraseña, el comprobante de venta y los correos al cliente de cotizaciones, pagos, créditos y abonos (sin librería: `fetch` nativo de Node; va por HTTPS porque Render gratis bloquea SMTP). |
 | [Socket.IO](https://socket.io) | 4 | Tiempo real en `/api/socket`: avisa los cambios a las pantallas abiertas (agrupados) y empuja cada notificación solo a quien le toca. Prueba de saturación en `test/saturacion.test.js`. |
 | [PDFKit](https://pdfkit.org) | 0.20 | Genera en el servidor la cotización formal y el comprobante de venta en PDF. |
 | `node:crypto` (nativo de Node) | — | Doble factor TOTP y cifrado AES-256-GCM de datos sensibles, sin librerías extra. |
@@ -229,6 +229,7 @@ Piezas compartidas del backend:
 | `backend/src/app.js` | Arma la aplicación Express y monta todas las rutas. |
 | `backend/src/reglas.js` | **Reglas del negocio** en un solo lugar: interés por plazo, cuota inicial del 30 %, vigencia de 8 días, medios de pago del portal, cupo, flujos de estados. |
 | `backend/src/views/pdf.view.js` | Cotización formal y comprobante de venta en PDF, con los datos guardados. |
+| `backend/src/views/correoCliente.view.js` + `backend/src/utils/envioCorreosCliente.js` | **Correos al cliente** (migración 0055): cotización recibida y con precio (con el detalle en tabla), pago subido / aprobado / rechazado, solicitud de crédito / aprobada / rechazada, crédito por vencer (5 días antes), abono registrado / confirmado / rechazado. Se ponen en cola dentro de la transacción del cambio (tabla `correo_cliente`) y se envían después con reintentos: un fallo del correo nunca deshace el cambio ni manda dos veces el mismo aviso. |
 | `backend/src/middleware/auth.js` | Verifica el token, carga los permisos y limita al portal a sus propios datos. |
 | `backend/src/middleware/validar.js` | Aplica un esquema de `validators/` a la petición. |
 | `backend/src/models/listado.model.js` | Consultas comunes: listados paginados, búsqueda por número, `UPDATE` parcial. |
