@@ -311,6 +311,9 @@ export default function VentasPage() {
           interesPorcentaje: interesCreditoPorcentaje,
         })}
         exportarExtra={resumenParaExportar}
+        // Exportar pide el rango de fechas (de la primera venta a hoy) y solo Excel o CSV
+        exportarFormatos={['excel', 'csv']}
+        exportarFechaDe={(v) => String(v.fecha ?? '').slice(0, 10)}
         entityName="venta"
         titleKey="cliente"
         // El detalle es "Ver detalle y productos"

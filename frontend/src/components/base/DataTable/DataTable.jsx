@@ -26,6 +26,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import { useReferencias } from '../../../hooks/useReferencias';
 import { permisoDeRuta } from '../../../permisos';
+import { hoyISO } from '../../../utils/formato';
 
 const PAGE_SIZE = 8;
 
@@ -54,6 +55,14 @@ function fallbackSections(columns) {
         .map((c) => ({ key: c.key, label: c.label, placeholder: c.label })),
     },
   ];
+}
+
+/** Filas cuya fecha (AAAA-MM-DD) cae entre `desde` y `hasta`, ambas incluidas. */
+function filtrarPorFecha(filas, fechaDe, desde, hasta) {
+  return filas.filter((r) => {
+    const f = String(fechaDe(r) ?? '').slice(0, 10);
+    return f && f >= desde && f <= hasta;
+  });
 }
 
 /**
@@ -111,6 +120,9 @@ function textoParaExportar(row, col) {
  *   formValidate: (values) => ({ campo: 'mensaje' }) reglas entre campos
  *   formInitialValues: valores con los que abre el formulario de "Nuevo"
  *   exportable, canView / canEdit / canDelete, entityGender, titleKey
+ *   exportarFormatos: ['excel', 'csv'] formatos que ofrece "Exportar" (por defecto, todos)
+ *   exportarFechaDe: (row) => 'AAAA-MM-DD' — "Exportar" pide un rango de
+ *     fechas (de la primera registrada a hoy) y exporta solo las filas de ese rango
  *   exportarExtra: (filas) => [{ titulo, columnas, filas }] hojas extra del
  *   archivo exportado (las filas ya vienen con la búsqueda y los filtros)
  *   columns[].soloExportar: la columna no se pinta, solo se exporta
@@ -164,6 +176,8 @@ export default function DataTable({
   expandir,
   entityGender,
   exportarExtra,
+  exportarFormatos,
+  exportarFechaDe,
 }) {
   // Las columnas `soloExportar` no se pintan: solo salen en el archivo exportado
   const columns = useMemo(() => todasLasColumnas.filter((c) => !c.soloExportar), [todasLasColumnas]);
@@ -267,6 +281,9 @@ export default function DataTable({
   // (regla por fila), se muestra deshabilitado en vez de desaparecer
   const muestraEditar = !readOnly && Boolean(onEdit) && canEdit !== false && privilegio('editar');
   const muestraEliminar = !readOnly && Boolean(onDelete) && canDelete !== false && privilegio('eliminar');
+
+  /** Filas del rango de fechas elegido al exportar. */
+  const enRango = (filas, desde, hasta) => filtrarPorFecha(filas, exportarFechaDe, desde, hasta);
 
   // ---- Piezas de cada fila (las usan la tabla y las tarjetas) ----------
 
@@ -542,17 +559,35 @@ export default function DataTable({
           resumen={`${filtered.length} ${filtered.length === 1 ? 'registro' : 'registros'}${
             filtered.length !== rows.length ? ' (con la búsqueda y los filtros aplicados)' : ''
           }`}
-          datos={() => ({
-            secciones: [
-              {
-                titulo: title ?? entityName,
-                columnas: todasLasColumnas.map((col) => col.label),
-                filas: filtered.map((row) => todasLasColumnas.map((col) => textoParaExportar(row, col))),
-              },
-              // Hojas adicionales (p. ej. el resumen de Ventas), con las mismas filas filtradas
-              ...(exportarExtra?.(filtered) ?? []),
-            ],
-          })}
+          formatos={exportarFormatos}
+          rango={
+            exportarFechaDe
+              ? {
+                  // De la primera fecha registrada hasta hoy
+                  minimo: rows.reduce((min, r) => {
+                    const f = exportarFechaDe(r);
+                    return f && (!min || f < min) ? f : min;
+                  }, '') || hoyISO(),
+                  maximo: hoyISO(),
+                  contar: (desde, hasta) => enRango(filtered, desde, hasta).length,
+                }
+              : undefined
+          }
+          datos={(desde, hasta) => {
+            const filas = exportarFechaDe ? enRango(filtered, desde, hasta) : filtered;
+            return {
+              ...(exportarFechaDe ? { subtitulo: `Del ${desde} al ${hasta}` } : {}),
+              secciones: [
+                {
+                  titulo: title ?? entityName,
+                  columnas: todasLasColumnas.map((col) => col.label),
+                  filas: filas.map((row) => todasLasColumnas.map((col) => textoParaExportar(row, col))),
+                },
+                // Hojas adicionales (p. ej. el resumen de Ventas), con las mismas filas
+                ...(exportarExtra?.(filas) ?? []),
+              ],
+            };
+          }}
           onClose={() => setDialog(null)}
         />
       )}
