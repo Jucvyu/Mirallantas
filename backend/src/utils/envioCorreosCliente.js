@@ -225,6 +225,21 @@ async function contenidoDe({ tipo, referencia, datos }) {
       enlace: enlaceCartera,
     };
   }
+  if (tipo === 'credito-pagado') {
+    return {
+      asunto: ASUNTO('¡Pagaste todo tu crédito!', referencia),
+      titulo: 'Tu crédito ya está pagado',
+      intro: `Recibimos el último pago de tu crédito ${referencia}: ya está pagado en su totalidad. ¡Gracias por cumplir!`,
+      estado: { tono: 'exito', texto: 'Crédito pagado · saldo pendiente $ 0' },
+      datos: [
+        ['Crédito', referencia],
+        datos.montoTotal !== undefined ? ['Monto del crédito', pesos(datos.montoTotal)] : null,
+        ['Saldo pendiente', pesos(0)],
+      ].filter(Boolean),
+      cierre: 'Como ya no tienes un crédito abierto, puedes solicitar otro cuando lo necesites desde tu portal.',
+      enlace: enlaceCartera,
+    };
+  }
   if (tipo === 'credito-por-vencer') {
     return {
       asunto: ASUNTO('Tu crédito vence pronto', referencia),

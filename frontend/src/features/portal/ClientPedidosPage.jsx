@@ -160,6 +160,25 @@ function TablaDetalle({ cotizacion: c }) {
   );
 }
 
+/**
+ * Botón para cancelar la cotización: con contorno rojo y texto rojo (nunca
+ * relleno), para que no se confunda con "Aceptar cotización". Pide el
+ * motivo y la confirmación antes de cancelar.
+ */
+function BotonCancelarCotizacion({ onClick }) {
+  return (
+    <Tooltip texto="Cancelar la cotización (te pedimos el motivo)">
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex items-center justify-center gap-1 rounded-md border border-red-400/70 px-2.5 py-1.5 text-[11px] font-semibold text-red-600 transition-colors hover:bg-red-500/10 dark:border-red-400/50 dark:text-red-400"
+      >
+        <Ban size={12} /> Cancelar
+      </button>
+    </Tooltip>
+  );
+}
+
 export default function ClientPedidosPage() {
   const { usuario } = useAuth();
   const nombre = usuario.nombre;
@@ -406,6 +425,13 @@ export default function ClientPedidosPage() {
                           <FileDown size={12} /> PDF
                         </button>
                       </Tooltip>
+                      {/* Separado y en rojo, con contorno: no se confunde con "Aceptar" */}
+                      {c.estado === 'Pendiente' && (
+                        <>
+                          <span aria-hidden="true" className="w-px self-stretch bg-slate-200 dark:bg-white/10" />
+                          <BotonCancelarCotizacion onClick={() => setCancelando(c)} />
+                        </>
+                      )}
                     </div>
                   </>
                 )}
@@ -426,15 +452,12 @@ export default function ClientPedidosPage() {
                   ) : (
                     <p className="text-slate-500 dark:text-slate-400">Reencauche: su valor se gestiona en el servicio.</p>
                   ))}
-                {/* Mientras no la acepte, el cliente puede cancelarla (no se borra) */}
-                {c.estado === 'Pendiente' && c.etapa !== 'Aceptada' && (
-                  <button
-                    type="button"
-                    onClick={() => setCancelando(c)}
-                    className="flex items-center gap-1 self-start text-[11px] font-semibold text-red-500 hover:text-red-600"
-                  >
-                    <Ban size={12} /> Cancelar cotización
-                  </button>
+                {/* Mientras no la acepte, el cliente puede cancelarla (no se borra).
+                    Emitida: el botón va en la fila de "Aceptar"; si no, solo */}
+                {c.estado === 'Pendiente' && !['Aceptada', 'Emitida'].includes(c.etapa) && (
+                  <div className="flex justify-end">
+                    <BotonCancelarCotizacion onClick={() => setCancelando(c)} />
+                  </div>
                 )}
               </div>
 
