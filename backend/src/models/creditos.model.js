@@ -2,6 +2,7 @@ import { enTransaccion, query } from '../db.js';
 import { consultarListado, consultarPorNumero, POOL } from './listado.model.js';
 import * as notificaciones from './notificaciones.model.js';
 import * as avisosPersonal from './notificacionesPersonal.model.js';
+import * as correos from './correosCliente.model.js';
 import { pesos } from '../reglas.js';
 
 /**
@@ -82,6 +83,49 @@ export async function avisarVencidos() {
         },
         db,
       );
+    }
+    return rows.length;
+  });
+}
+
+/** Días antes de la fecha límite en que se avisa que el crédito está por vencer. */
+export const DIAS_AVISO_POR_VENCER = 5;
+
+/**
+ * Avisa (en el portal y por correo) de los créditos que vencen en los
+ * próximos DIAS_AVISO_POR_VENCER días y aún deben. Una sola vez por crédito:
+ * la marca y el aviso van en la misma transacción. Devuelve cuántos avisó.
+ * Se llama con los créditos vencidos y cada hora desde el servidor.
+ */
+export async function avisarPorVencer() {
+  return enTransaccion(async (db) => {
+    const { rows } = await db.query(
+      `UPDATE credito cr SET aviso_por_vencer_en = CURRENT_DATE
+        WHERE cr.iniciado AND cr.saldo_pendiente > 0 AND cr.anulado_en IS NULL
+          AND cr.fecha_limite >= CURRENT_DATE AND cr.fecha_limite <= CURRENT_DATE + $1::int
+          AND cr.aviso_por_vencer_en IS NULL
+        RETURNING cr.numero, cr.cliente_id AS "clienteId", cr.saldo_pendiente AS "saldo",
+                  to_char(cr.fecha_limite, 'YYYY-MM-DD') AS "fechaLimite", (cr.fecha_limite - CURRENT_DATE) AS dias`,
+      [DIAS_AVISO_POR_VENCER],
+    );
+    for (const c of rows) {
+      await notificaciones.crear(
+        {
+          clienteId: c.clienteId,
+          titulo: 'Tu crédito vence pronto',
+          mensaje: `Tu crédito ${c.numero} vence el ${c.fechaLimite} con un saldo de ${pesos(c.saldo)}.`,
+          enlace: '/portal/cartera',
+          tipo: 'alerta',
+        },
+        db,
+      );
+      await correos.encolar(db, {
+        clienteId: c.clienteId,
+        tipo: 'credito-por-vencer',
+        referencia: c.numero,
+        datos: { fechaLimite: c.fechaLimite, saldo: c.saldo, dias: c.dias },
+        clave: `credito-por-vencer:${c.numero}:${c.fechaLimite}`,
+      });
     }
     return rows.length;
   });

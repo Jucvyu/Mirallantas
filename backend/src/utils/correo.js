@@ -36,7 +36,7 @@ function remitente(texto) {
  */
 export async function enviarCorreo({ para, asunto, texto, html, adjuntos = [] }) {
   if (!config.correo.brevoApiKey) {
-    bandejaDesarrollo.push({ para, asunto, texto, adjuntos: adjuntos.map((a) => a.nombre) });
+    bandejaDesarrollo.push({ para, asunto, texto, html, adjuntos: adjuntos.map((a) => a.nombre) });
     if (!config.esPrueba) console.log(`\n[correo de desarrollo] Para: ${para}\n${asunto}\n${texto}\n`);
     return;
   }

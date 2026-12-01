@@ -7,6 +7,7 @@ import { query } from './db.js';
 import { HttpError, manejadorErrores } from './errores.js';
 import { limpiarImagenes } from './utils/limpiezaImagenes.js';
 import { procesarEnvios } from './utils/envioComprobantes.js';
+import { procesarCorreosCliente } from './utils/envioCorreosCliente.js';
 import { avisarCambio, debeAvisar, recursoDe } from './utils/tiempoReal.js';
 import { idDeSesion } from './middleware/auth.js';
 import { limitePeticiones } from './middleware/limitePeticiones.js';
@@ -105,7 +106,11 @@ export function crearApp() {
         if (res.statusCode < 400) limpiarImagenes();
         // Una venta pudo quedar completada: su comprobante sale por correo ya
         // (en pruebas se llama a mano para controlar cuándo corre)
-        if (res.statusCode < 400 && !config.esPrueba) procesarEnvios();
+        if (res.statusCode < 400 && !config.esPrueba) {
+          procesarEnvios();
+          // Y los correos al cliente que dejó en cola (cotización, pago, crédito, abono)
+          procesarCorreosCliente();
+        }
         if (debeAvisar(req, res)) avisarCambio(recursoDe(req.originalUrl));
       });
     }

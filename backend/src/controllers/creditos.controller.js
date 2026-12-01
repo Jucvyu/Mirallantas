@@ -5,6 +5,7 @@ import { claveIdempotencia } from '../middleware/idempotencia.js';
 import * as abonosModel from '../models/abonos.model.js';
 import * as clientesModel from '../models/clientes.model.js';
 import * as configuracionModel from '../models/configuracion.model.js';
+import * as correos from '../models/correosCliente.model.js';
 import * as creditosModel from '../models/creditos.model.js';
 import * as avisosPersonal from '../models/notificacionesPersonal.model.js';
 import { exigirMedioAceptado, pesos, exigirAbonoMinimo } from '../reglas.js';
@@ -39,6 +40,7 @@ export async function listar(req, res) {
   // Aprovecha la consulta para avisar de los créditos que acaban de vencer
   // (en segundo plano: no demora la respuesta)
   creditosModel.avisarVencidos().catch((e) => console.error('No se pudo avisar de créditos vencidos:', e.message));
+  creditosModel.avisarPorVencer().catch((e) => console.error('No se pudo avisar de créditos por vencer:', e.message));
   const resultado = await creditosModel.listar({ ...req.validado.query, clienteId: clienteDeSesion(req) });
   enviarLista(res, { ...resultado, pagina, porPagina });
 }
@@ -126,6 +128,14 @@ export async function registrarAbono(req, res) {
       medioPago: datos.medioPago,
       comprobante: datos.medioPago === 'Transferencia' ? datos.comprobante : null,
       claveIdempotencia: clave,
+    });
+    // Correo al cliente: su abono quedó en la página, pendiente de verificación
+    await correos.encolar(db, {
+      clienteId: credito.clienteId,
+      tipo: 'abono-registrado',
+      referencia: nuevo,
+      datos: { monto: datos.monto, medioPago: datos.medioPago, credito: credito.numero, saldo: credito.saldoPendiente },
+      clave: `abono-registrado:${nuevo}`,
     });
     // Lo subió el cliente: queda por confirmar y se le avisa al personal
     if (clienteDeSesion(req)) {

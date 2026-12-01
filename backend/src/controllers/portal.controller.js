@@ -34,6 +34,7 @@ export async function resumen(req, res) {
   if (!clienteId) return enviarResumenVacio(res);
   // Avisa de los créditos vencidos (en segundo plano, no demora la respuesta)
   creditosModel.avisarVencidos().catch((e) => console.error('No se pudo avisar de créditos vencidos:', e.message));
+  creditosModel.avisarPorVencer().catch((e) => console.error('No se pudo avisar de créditos por vencer:', e.message));
   enviarResumen(res, {
     cotizaciones: await portalModel.cotizaciones(clienteId),
     lineas: await portalModel.lineasDeCotizaciones(clienteId),

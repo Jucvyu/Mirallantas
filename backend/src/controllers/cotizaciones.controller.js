@@ -10,6 +10,7 @@ import * as productosModel from '../models/productos.model.js';
 import * as notificaciones from '../models/notificaciones.model.js';
 import * as avisosPersonal from '../models/notificacionesPersonal.model.js';
 import * as pagosModel from '../models/pagosCotizacion.model.js';
+import * as correos from '../models/correosCliente.model.js';
 import * as serviciosModel from '../models/servicios.model.js';
 import * as configuracionModel from '../models/configuracion.model.js';
 import * as creditosModel from '../models/creditos.model.js';
@@ -257,6 +258,14 @@ export async function crear(req, res) {
       await cotizacionesModel.emitir(db, cotizacion.id, { subtotal, dias: VIGENCIA_COTIZACION_DIAS });
     }
 
+    // Correo al cliente: se procesó su cotización, con el detalle completo
+    await correos.encolar(db, {
+      clienteId,
+      tipo: 'cotizacion-recibida',
+      referencia: cotizacion.numero,
+      clave: `cotizacion-recibida:${cotizacion.numero}`,
+    });
+
     // Si la pidió el cliente desde el portal, se avisa al personal
     if (esPortal) {
       const cliente = await avisosPersonal.nombreCliente(db, clienteId);
@@ -360,6 +369,8 @@ export async function emitir(req, res) {
       },
       db,
     );
+    // Correo con el precio y el detalle completo (si se vuelve a emitir, sale otro)
+    await correos.encolar(db, { clienteId: cotizacion.clienteId, tipo: 'cotizacion-emitida', referencia: cotizacion.numero });
   });
 
   enviarDocumento(res, await leerCompleta(req, req.params.numero));
@@ -368,6 +379,17 @@ export async function emitir(req, res) {
 // ---------------------------------------------------------------------------
 // 3. Aceptación (cliente del portal o asesor en el local)
 // ---------------------------------------------------------------------------
+
+/** Correo al cliente: su pago quedó en la página, pendiente de verificación. */
+function encolarPagoSubido(db, cotizacion, pago) {
+  return correos.encolar(db, {
+    clienteId: cotizacion.clienteId,
+    tipo: 'pago-subido',
+    referencia: cotizacion.numero,
+    datos: { monto: pago.monto, medioPago: pago.medioPago, cuotaInicial: cotizacion.metodoPago === 'Crédito' },
+    clave: `pago-subido:${pago.id}`,
+  });
+}
 
 /**
  * Reglas del crédito al aceptar. Devuelve la cuota inicial (30 % del total)
@@ -436,21 +458,29 @@ export async function aceptar(req, res) {
       const cuotaInicial = await validarCredito(db, { clienteId: cotizacion.clienteId, total, cuotaMinima });
       pares.push(['cuota_inicial', cuotaInicial]);
       await cotizacionesModel.actualizar(db, cotizacion.id, pares);
-      await solicitudesCreditoModel.crearParaCotizacion(db, {
+      const solicitudNumero = await solicitudesCreditoModel.crearParaCotizacion(db, {
         clienteId: cotizacion.clienteId,
         cotizacionId: cotizacion.id,
         monto: total - cuotaInicial,
         plazoDias,
       });
+      await correos.encolar(db, {
+        clienteId: cotizacion.clienteId,
+        tipo: 'credito-solicitado',
+        referencia: solicitudNumero,
+        datos: { monto: total - cuotaInicial, plazoDias, cotizacion: cotizacion.numero },
+        clave: `credito-solicitado:${solicitudNumero}`,
+      });
     } else {
       exigirPagoContado(datos.pago, esPortal);
       await cotizacionesModel.actualizar(db, cotizacion.id, pares);
-      await pagosModel.crear(db, {
+      const pagoId = await pagosModel.crear(db, {
         cotizacionId: cotizacion.id,
         monto: total,
         medioPago: datos.pago.medioPago,
         comprobante: datos.pago.comprobante,
       });
+      await encolarPagoSubido(db, cotizacion, { id: pagoId, monto: total, medioPago: datos.pago.medioPago });
     }
 
     if (esPortal) {
@@ -652,6 +682,18 @@ export async function revisarPago(req, res) {
           },
       db,
     );
+    await correos.encolar(db, {
+      clienteId: cotizacion.clienteId,
+      tipo: estado === 'Aprobado' ? 'pago-aprobado' : 'pago-rechazado',
+      referencia: cotizacion.numero,
+      datos: {
+        monto: pago.monto,
+        medioPago: pago.medioPago,
+        cuotaInicial: cotizacion.metodoPago === 'Crédito',
+        motivo: estado === 'Rechazado' ? motivo : null,
+      },
+      clave: `pago-revisado:${pago.id}`,
+    });
   });
 
   enviarDocumento(res, await leerCompleta(req, req.params.numero));
@@ -673,13 +715,15 @@ export async function volverAPagar(req, res) {
     if (ultimo?.estado !== 'Rechazado') {
       throw new HttpError(422, ultimo ? `Tu pago está "${ultimo.estado}".` : 'Esta cotización no lleva pago de contado.');
     }
-    await pagosModel.crear(db, {
+    // A crédito se vuelve a subir la cuota inicial; de contado, el total
+    const monto = cotizacion.metodoPago === 'Crédito' ? cotizacion.cuotaInicial : cotizacion.total;
+    const pagoId = await pagosModel.crear(db, {
       cotizacionId: cotizacion.id,
-      // A crédito se vuelve a subir la cuota inicial; de contado, el total
-      monto: cotizacion.metodoPago === 'Crédito' ? cotizacion.cuotaInicial : cotizacion.total,
+      monto,
       medioPago: pago.medioPago,
       comprobante: pago.comprobante,
     });
+    await encolarPagoSubido(db, cotizacion, { id: pagoId, monto, medioPago: pago.medioPago });
     const cliente = await avisosPersonal.nombreCliente(db, clienteId);
     await avisosPersonal.crear(
       {
@@ -778,12 +822,13 @@ export async function pagarCuota(req, res) {
     if (ultimo && ultimo.estado !== 'Rechazado') {
       throw new HttpError(422, ultimo.estado === 'Aprobado' ? 'La cuota inicial ya está pagada.' : 'El pago de la cuota ya está en revisión.');
     }
-    await pagosModel.crear(db, {
+    const pagoId = await pagosModel.crear(db, {
       cotizacionId: cotizacion.id,
       monto: cotizacion.cuotaInicial,
       medioPago: pago.medioPago,
       comprobante: pago.comprobante,
     });
+    await encolarPagoSubido(db, cotizacion, { id: pagoId, monto: cotizacion.cuotaInicial, medioPago: pago.medioPago });
     if (esPortal) {
       const cliente = await avisosPersonal.nombreCliente(db, clienteSesion);
       await avisosPersonal.crear(
