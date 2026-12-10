@@ -1,9 +1,10 @@
 import { textoDireccion } from '../../../utils/direcciones';
 import { useState } from 'react';
-import { CalendarClock } from 'lucide-react';
+import { CalendarClock, Eye, FileText } from 'lucide-react';
 import AvisoError from '../../../components/base/AvisoError';
 import { BORDER_OK, INPUT } from '../../../components/base/formStyles';
 import Badge from '../../../components/base/Badge';
+import Modal from '../../../components/base/Modal';
 import { useEnvio } from '../../../hooks/useEnvio';
 import { formatCOP } from '../../../utils/formato';
 import Avance from '../Avance';
@@ -53,6 +54,80 @@ function ItemsPedidos({ items }) {
   );
 }
 
+/** Un dato del detalle: etiqueta pequeña y valor. */
+function Dato({ etiqueta, valor }) {
+  if (!valor) return null;
+  return (
+    <div className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-white/5">
+      <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{etiqueta}</dt>
+      <dd className="mt-0.5 text-sm font-semibold text-slate-700 dark:text-slate-200">{valor}</dd>
+    </div>
+  );
+}
+
+/**
+ * Detalle completo de la solicitud: los datos de la revisión, lo que pidió,
+ * cada llanta (con "Ver historial": fechas de cada estado y garantía) y los
+ * totales de la cotización.
+ */
+function DetalleReencaucheModal({ solicitud: s, onClose }) {
+  const porPagar = s.valor - s.cobrado;
+  return (
+    <Modal
+      title={s.items.length > 1 ? `Reencauche de ${llantasTexto(s.cantidad)}` : s.items[0].banda}
+      subtitle={`${s.numero} · pedida el ${fechaCorta(s.creadoEn)}`}
+      icon={<FileText size={17} />}
+      size="lg"
+      onClose={onClose}
+      footer={(cerrar) => (
+        <button type="button" onClick={cerrar} className={BOTON_SECUNDARIO}>
+          Cerrar
+        </button>
+      )}
+    >
+      <div className="space-y-5">
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Dato etiqueta="Estado" valor={estadoParaCliente(s).texto} />
+          <Dato etiqueta="Revisión" valor={s.lugar === 'Local' ? 'En el local' : 'En tu dirección'} />
+          <Dato etiqueta="Fecha que pediste" valor={fechaCorta(s.fechaPreferida)} />
+          <Dato etiqueta="Fecha de revisión" valor={s.fechaRevision ? fechaCorta(s.fechaRevision) : 'Por agendar'} />
+        </dl>
+
+        <section>
+          <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Lo que pediste</h3>
+          <ItemsPedidos items={s.items} />
+        </section>
+
+        <section>
+          <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">
+            Tus llantas {s.llantas.length > 0 && `· ${s.aptas} de ${llantasTexto(s.revisadas)} sirven`}
+          </h3>
+          {s.llantas.length > 0 ? (
+            <LlantasLista llantas={s.llantas} paraCliente conHistorial />
+          ) : (
+            <p className="mt-2 rounded-lg border border-dashed border-slate-200 px-3 py-4 text-center text-sm text-slate-500 dark:border-white/10 dark:text-slate-400">
+              Aún no se han revisado tus llantas: verás cada una aquí después de la revisión.
+            </p>
+          )}
+        </section>
+
+        {['Cotizada', 'Aceptada'].includes(s.estado) && (
+          <section className="space-y-2 border-t border-slate-200 pt-4 dark:border-white/10">
+            <Total etiqueta="Valor de la cotización" valor={s.valorTexto} nota="Solo se cobran las llantas que sirven, cuando las recibes." />
+            {s.estado === 'Aceptada' && s.cobrado > 0 && <Total etiqueta="Ya pagaste" valor={s.cobradoTexto} />}
+            {s.estado === 'Aceptada' && porPagar > 0 && <Total etiqueta="Por pagar al recibir" valor={formatCOP(porPagar)} />}
+          </section>
+        )}
+        {s.motivoCancelacion && (
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            <span className="font-semibold">Motivo de la cancelación:</span> {s.motivoCancelacion}
+          </p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 /**
  * Una solicitud de reencauche en el portal: su avance, lo que pidió (una o
  * varias bandas), lo que se encontró en cada llanta y lo que el cliente
@@ -66,6 +141,7 @@ export default function TarjetaReencauche({ solicitud: s, onResponder, onConfirm
   const cancelable = ['Por agendar', 'Por confirmar', 'Agendada'].includes(s.estado);
   const [confirmando, setConfirmando] = useState(false);
   const [motivo, setMotivo] = useState('');
+  const [viendoDetalle, setViendoDetalle] = useState(false);
   const { enviando, errorEnvio, enviar } = useEnvio();
 
   let cuerpo = null;
@@ -140,16 +216,7 @@ export default function TarjetaReencauche({ solicitud: s, onResponder, onConfirm
         </div>
       )}
 
-      {/* Lo pedido, mientras no haya llantas revisadas (después se ve cada llanta) */}
-      {s.llantas.length === 0 && s.items.length > 1 && <ItemsPedidos items={s.items} />}
-
       {cuerpo && <div className="mt-4">{cuerpo}</div>}
-
-      {s.llantas.length > 0 && (
-        <div className="mt-3">
-          <LlantasLista llantas={s.llantas} paraCliente />
-        </div>
-      )}
 
       {s.estado === 'Sin llantas aptas' && (
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
@@ -176,18 +243,32 @@ export default function TarjetaReencauche({ solicitud: s, onResponder, onConfirm
         </div>
       )}
 
-      {s.estado === 'Aceptada' && (
-        <div className="mt-2 space-y-2 border-t border-slate-200 pt-4 dark:border-white/10">
-          {porPagar > 0 ? (
-            <Total etiqueta="Por pagar al recibir" valor={formatCOP(porPagar)} nota="Pagas cada llanta cuando te la entregamos." />
-          ) : (
-            <Total etiqueta="Pagado" valor={s.cobradoTexto} nota="Todo entregado. ¡Gracias!" />
-          )}
-          {porPagar > 0 && s.cobrado > 0 && (
-            <p className="text-right text-xs text-emerald-600 dark:text-emerald-400">Ya pagaste {s.cobradoTexto}</p>
-          )}
+      {/* Resumen corto y el botón al detalle completo */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-white/10">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
+          <span className="text-slate-500 dark:text-slate-400">
+            {s.llantas.length > 0
+              ? `${s.aptas} de ${llantasTexto(s.revisadas)} sirven`
+              : `${llantasTexto(s.cantidad)} · ${s.items.length > 1 ? `${s.items.length} bandas` : s.medida}`}
+          </span>
+          {s.estado === 'Aceptada' &&
+            (porPagar > 0 ? (
+              <span className="text-slate-700 dark:text-slate-200">
+                Por pagar al recibir <b className="tabular-nums">{formatCOP(porPagar)}</b>
+                {s.cobrado > 0 && <span className="ml-2 text-xs text-emerald-600 dark:text-emerald-400">Ya pagaste {s.cobradoTexto}</span>}
+              </span>
+            ) : (
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">Pagado {s.cobradoTexto} · todo entregado</span>
+            ))}
         </div>
-      )}
+        <button
+          type="button"
+          onClick={() => setViendoDetalle(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 px-3.5 py-2 text-sm font-bold text-amber-700 transition-colors hover:bg-amber-400/10 dark:text-amber-400"
+        >
+          <Eye size={15} /> Ver detalle
+        </button>
+      </div>
 
       {cancelable && (
         <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
@@ -228,6 +309,8 @@ export default function TarjetaReencauche({ solicitud: s, onResponder, onConfirm
           )}
         </div>
       )}
+
+      {viendoDetalle && <DetalleReencaucheModal solicitud={s} onClose={() => setViendoDetalle(false)} />}
     </article>
   );
 }

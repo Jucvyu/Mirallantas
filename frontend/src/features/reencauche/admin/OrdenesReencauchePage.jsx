@@ -13,7 +13,7 @@ import { DIAS_PARA_NO_PAGADA, mediosPago } from '../../../constantes';
 import { useEnvio } from '../../../hooks/useEnvio';
 import { useRecurso } from '../../../hooks/useRecurso';
 import { ordenesReencaucheService, tercerosService } from '../../../services';
-import { formatCOP } from '../../../utils/formato';
+import { fechaISO, formatCOP } from '../../../utils/formato';
 import { opcionesEmpresas } from '../../../utils/opciones';
 import { CamposPago, pideComprobante } from '../../shared/PagoConsignacion';
 import { fechaCorta, llantasTexto, TONO_ORDEN } from '../reencauche';
@@ -86,6 +86,8 @@ function agrupar(ordenes) {
     const total = cobrables.reduce((s, o) => s + o.valor, 0);
     return {
       id: numero,
+      // Fecha de la orden (cuando el cliente aceptó): la usa el reporte por fechas
+      fecha: llantas[0].aceptadaEn,
       cliente: llantas[0].cliente,
       telefonoCliente: llantas[0].telefonoCliente,
       llantas,
@@ -593,7 +595,10 @@ export default function OrdenesReencauchePage() {
         cargando={ordenes.cargando}
         error={ordenes.error}
         onRecargar={ordenes.recargar}
-        exportable={false}
+        // Reporte en PDF o Excel de las órdenes de la etapa, por rango de fechas (aceptación)
+        entityName="Órdenes de reencauche"
+        exportarFormatos={['pdf', 'excel']}
+        exportarFechaDe={(g) => fechaISO(g.fecha)}
         canView={false}
         canEdit={false}
         canDelete={false}

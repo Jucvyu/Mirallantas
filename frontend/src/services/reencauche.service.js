@@ -111,6 +111,8 @@ const llantaHaciaApi = (l) => {
     bandaId: apta ? Number(l.bandaId) || undefined : undefined,
     precioBanda: apta ? parseCOP(l.precioBanda) || undefined : undefined,
     manoObra: apta ? parseCOP(l.manoObra) || undefined : undefined,
+    // Fecha máxima de garantía: solo si la llanta sirve y se marcó que tiene garantía
+    garantiaHasta: apta && l.conGarantia ? l.garantiaHasta : null,
   };
 };
 

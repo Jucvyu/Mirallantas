@@ -136,6 +136,11 @@ export default function EmitirCotizacionModal({ cotizacion: inicial, onEmitida, 
 
   /** Llantas de la línea: lo que debe sumar el reparto entre proveedores. */
   const totalDe = (id) => llantas.find((l) => l.lineaId === id)?.cantidad ?? 1;
+  /**
+   * Cuántos proveedores puede llevar una línea: no más que sus llantas (cada
+   * uno lleva al menos una) ni más que los proveedores activos registrados.
+   */
+  const maximoProveedores = (cantidad) => Math.max(1, Math.min(cantidad, opciones.length));
 
   /**
    * Cambia la cantidad de un proveedor y reacomoda las demás para que el
@@ -168,7 +173,7 @@ export default function EmitirCotizacionModal({ cotizacion: inicial, onEmitida, 
   /** Otro proveedor (no más que llantas): se le pasa 1 llanta del que más tiene. */
   const agregarProveedor = (id) => {
     const actuales = filas[id].proveedores;
-    if (actuales.length >= totalDe(id)) return;
+    if (actuales.length >= maximoProveedores(totalDe(id))) return;
     const nuevas = actuales.map((p) => ({ ...p, cantidad: Number(p.cantidad) || 1 }));
     const mayor = nuevas.reduce((m, p, i) => (p.cantidad > nuevas[m].cantidad ? i : m), 0);
     nuevas[mayor].cantidad -= 1;
@@ -506,7 +511,7 @@ export default function EmitirCotizacionModal({ cotizacion: inicial, onEmitida, 
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                     {/* No más proveedores que llantas: cada uno lleva al menos una */}
-                    {reparto.length < l.cantidad ? (
+                    {reparto.length < maximoProveedores(l.cantidad) ? (
                       <button
                         type="button"
                         onClick={() => agregarProveedor(l.lineaId)}
@@ -516,7 +521,11 @@ export default function EmitirCotizacionModal({ cotizacion: inicial, onEmitida, 
                       </button>
                     ) : (
                       <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                        {l.cantidad === 1 ? 'Una sola llanta: un proveedor.' : `Ya hay un proveedor por cada llanta (${l.cantidad}).`}
+                        {l.cantidad === 1
+                          ? 'Una sola llanta: un proveedor.'
+                          : opciones.length < l.cantidad
+                            ? `Ya están todos los proveedores registrados (${opciones.length}).`
+                            : `Ya hay un proveedor por cada llanta (${l.cantidad}).`}
                       </span>
                     )}
                     <p className="text-[11px] text-slate-400 dark:text-slate-500">

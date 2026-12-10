@@ -8,7 +8,7 @@ import PageHeader from '../../../components/base/PageHeader';
 import { estadosReencauche } from '../../../constantes';
 import { useRecurso } from '../../../hooks/useRecurso';
 import { bandasService, clientesService, reencauchesService } from '../../../services';
-import { hoyISO } from '../../../utils/formato';
+import { fechaISO, hoyISO } from '../../../utils/formato';
 import { fechaCorta, llantasTexto, TONO_SOLICITUD } from '../reencauche';
 import SolicitudReencaucheModal from '../SolicitudReencaucheModal';
 
@@ -131,7 +131,9 @@ export default function RevisionesPage() {
         )}
         newLabel="Nueva solicitud"
         entityName="solicitud"
-        exportable={false}
+        // Reporte en PDF o Excel por rango de fechas (fecha de la solicitud)
+        exportarFormatos={['pdf', 'excel']}
+        exportarFechaDe={(s) => fechaISO(s.creadoEn)}
         canView={false}
         canEdit={false}
         canDelete={false}

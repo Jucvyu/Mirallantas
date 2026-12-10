@@ -152,10 +152,16 @@ export default function AdminSidebar({ profile, mobileOpen = false, onCloseMobil
     setAbiertaManual(undefined);
   }
   const seccionAbierta = abiertaManual === undefined ? seccionDeRuta : abiertaManual;
-  // Con el menú encogido cada sección se ve como sus 4 primeras letras; al
-  // abrirla, la abreviatura da paso a los iconos de sus módulos. Por
-  // defecto queda abierta la sección de la página actual.
-  const [abiertasEncogido, setAbiertasEncogido] = useState({});
+  // Con el menú encogido cada sección se ve como sus 4 primeras letras y no
+  // se muestra ningún icono; la sección de la página actual va subrayada en
+  // amarillo. Al tocar una abreviatura se ven los iconos de esa sección (una
+  // a la vez). Cada vez que el menú se encoge, arranca todo cerrado.
+  const [abiertaEncogido, setAbiertaEncogido] = useState(null);
+  const [encogidoAntes, setEncogidoAntes] = useState(collapsed);
+  if (encogidoAntes !== collapsed) {
+    setEncogidoAntes(collapsed);
+    setAbiertaEncogido(null);
+  }
   // cerrarSesion invalida el token en la API y lleva a la página de inicio
   const { tienePermiso, cerrarSesion } = useAuth();
   // Avisos nuevos por módulo, para las burbujas del menú
@@ -170,9 +176,7 @@ export default function AdminSidebar({ profile, mobileOpen = false, onCloseMobil
 
   const alternarSeccion = (label) => setAbiertaManual(seccionAbierta === label ? null : label);
   const contieneActual = (section) => section.items.some(({ to }) => pathname === to || pathname.startsWith(`${to}/`));
-  const abiertaEncogido = (section) => abiertasEncogido[section.label] ?? contieneActual(section);
-  const alternarEncogido = (section) =>
-    setAbiertasEncogido((prev) => ({ ...prev, [section.label]: !abiertaEncogido(section) }));
+  const alternarEncogido = (section) => setAbiertaEncogido((actual) => (actual === section.label ? null : section.label));
   const iniciales = profile.nombre
     .split(' ')
     .slice(0, 2)
@@ -283,7 +287,7 @@ export default function AdminSidebar({ profile, mobileOpen = false, onCloseMobil
           {secciones.map((section) => {
             // Con el sidebar en modo icono no hay títulos que plegar, así
             // que el acordeón solo aplica cuando está expandido.
-            const abierta = collapsed ? abiertaEncogido(section) : seccionAbierta === section.label;
+            const abierta = collapsed ? abiertaEncogido === section.label : seccionAbierta === section.label;
             const conAvisos = section.items.some(({ to }) => avisosPorRuta[to] > 0);
             return (
             <div key={section.label} className={collapsed ? 'mb-1.5' : 'mb-3'}>
@@ -301,7 +305,17 @@ export default function AdminSidebar({ profile, mobileOpen = false, onCloseMobil
                         : `py-2 hover:bg-white/5 hover:text-slate-200 ${contieneActual(section) ? 'text-amber-400' : 'text-slate-400'}`
                     }`}
                   >
-                    {abierta ? <ChevronUp size={13} /> : section.label.slice(0, 4)}
+                    {abierta ? (
+                      <ChevronUp size={13} />
+                    ) : (
+                      // La sección donde está el usuario: subrayada en amarillo
+                      <span
+                        className={contieneActual(section) ? 'border-b-2 border-amber-400 pb-0.5' : ''}
+                        aria-current={contieneActual(section) ? 'true' : undefined}
+                      >
+                        {section.label.slice(0, 4)}
+                      </span>
+                    )}
                     {!abierta && conAvisos && (
                       <span className="absolute right-1.5 top-1 h-2 w-2 rounded-full bg-red-500" aria-label="Hay avisos nuevos" />
                     )}

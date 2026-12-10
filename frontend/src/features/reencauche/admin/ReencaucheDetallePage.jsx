@@ -43,7 +43,7 @@ function Dato({ etiqueta, children }) {
   );
 }
 
-/** Agendar (o cambiar) la fecha de la revisión, sin abrir otra ventana. */
+/** Agendar la fecha de la revisión (solicitud por agendar), sin abrir otra ventana. */
 function Agenda({ solicitud, onGuardar }) {
   const sugerida = solicitud.fechaRevision ?? (solicitud.fechaPreferida >= hoyISO() ? solicitud.fechaPreferida : hoyISO());
   // Los domingos no se atiende: si la sugerida cae en domingo, se deja vacía para elegir
@@ -82,7 +82,11 @@ function Cancelar({ onCancelar }) {
   const { enviando, errorEnvio, enviar } = useEnvio();
   if (!abierto) {
     return (
-      <button type="button" onClick={() => setAbierto(true)} className="text-sm font-semibold text-red-500 hover:text-red-600">
+      <button
+        type="button"
+        onClick={() => setAbierto(true)}
+        className="w-full rounded-lg bg-red-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-red-500/30 transition-colors hover:bg-red-600"
+      >
         Cancelar solicitud
       </button>
     );
@@ -477,7 +481,7 @@ export default function ReencaucheDetallePage() {
 
           {cancelable && (
             <div className={`${PANEL} space-y-4 p-5`}>
-              {['Agendada', 'Por confirmar'].includes(s.estado) && <Agenda solicitud={s} onGuardar={agendar} />}
+              {/* La fecha ya agendada no se cambia aquí: solo se puede cancelar la solicitud */}
               <Cancelar onCancelar={tras((motivo) => reencauchesService.cancelar(s.numero, motivo))} />
             </div>
           )}

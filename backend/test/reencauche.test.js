@@ -270,10 +270,24 @@ describe('Solicitud y revisión', () => {
     assert.match(incompatible.cuerpo.error, /Llanta 1/);
   });
 
+  test('la garantía la fija el asesor al emitir: fecha futura y solo en llantas aptas', async () => {
+    const pasada = await accion(`/reencauches/${t.numero}/revision`, {
+      llantas: [{ medida: '295/80R22.5', resultado: 'Apta', bandaId: t.banda.id, manoObra: 220000, garantiaHasta: hoy() }],
+    });
+    assert.equal(pasada.estado, 422, 'la garantía debe vencer después de hoy');
+    const mal = await accion(`/reencauches/${t.numero}/revision`, {
+      llantas: [{ medida: '295/80R22.5', resultado: 'Apta', bandaId: t.banda.id, manoObra: 220000, garantiaHasta: '15/06/2027' }],
+    });
+    assert.equal(mal.estado, 422);
+  });
+
   test('la revisión deja la cotización: solo las aptas suman valor', async () => {
+    const seisMeses = new Date();
+    seisMeses.setMonth(seisMeses.getMonth() + 6);
+    t.garantia = seisMeses.toISOString().slice(0, 10);
     const r = await accion(`/reencauches/${t.numero}/revision`, {
       llantas: [
-        { identificador: 'LL-2321', medida: '295/80R22.5', resultado: 'Apta', bandaId: t.banda.id, manoObra: 220000 },
+        { identificador: 'LL-2321', medida: '295/80R22.5', resultado: 'Apta', bandaId: t.banda.id, manoObra: 220000, garantiaHasta: t.garantia },
         { identificador: 'LL-1820', medida: '295/80R22.5', reencauchesPrevios: 1, resultado: 'Apta', bandaId: t.banda.id, precioBanda: 450000, manoObra: 200000 },
         { identificador: 'LL-0919', medida: '295/80R22.5', reencauchesPrevios: 2, resultado: 'No apta', motivoNoApta: 'Corte en el costado' },
       ],
@@ -287,6 +301,10 @@ describe('Solicitud y revisión', () => {
     assert.equal(s.valor, 470000 + 220000 + 450000 + 200000);
     assert.equal(s.llantas[0].precioBanda, 470000);
     assert.equal(s.llantas[2].bandaId, null);
+    // Garantía: la primera con la fecha que puso el asesor; la segunda sin garantía; la no apta nunca
+    assert.equal(s.llantas[0].garantiaHasta, t.garantia);
+    assert.equal(s.llantas[1].garantiaHasta, null);
+    assert.equal(s.llantas[2].garantiaHasta, null);
     // Aún no hay órdenes: el cliente no ha respondido
     assert.ok(s.llantas.every((l) => l.estado === null));
   });
@@ -390,6 +408,20 @@ describe('Órdenes y cobro al entregar', () => {
     // No se duplica aunque se vuelva a pedir la venta de la misma llanta
     await e.db.query('SELECT venta_de_reencauche($1)', [t.ordenA]);
     assert.equal((await e.api(`/ventas?q=${t.numero}`, { token: t.admin })).cuerpo.datos.length, 1);
+  });
+
+  test('cada llanta guarda el historial de sus estados y su garantía', async () => {
+    const s = (await e.api(`/reencauches/${t.numero}`, { token: t.asesor })).cuerpo.datos;
+    const entregada = s.llantas.find((l) => l.id === t.ordenA);
+    const estados = entregada.historial.map((h) => h.estado);
+    assert.deepEqual(estados, ['Revisada: Apta', 'Por enviar', 'En planta', 'Lista para entregar', 'Entregada']);
+    assert.ok(entregada.historial.every((h) => h.fecha), 'cada cambio tiene su fecha');
+    const rechazada = s.llantas.find((l) => l.id === t.ordenB);
+    assert.equal(rechazada.historial.at(-1).estado, 'Rechazada en planta');
+
+    // La garantía es la fecha que fijó el asesor al emitir la cotización
+    const conGarantia = s.llantas.find((l) => l.garantiaHasta);
+    assert.equal(conGarantia.garantiaHasta, t.garantia);
   });
 
   test('la base no deja registrar un pago sin entrega', async () => {
