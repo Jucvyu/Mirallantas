@@ -295,7 +295,7 @@ export default function ReencauchePortalPage() {
           )}
         </section>
       ) : (
-        <section className="max-w-4xl space-y-4">
+        <section className="space-y-4">
           <AvisoError mensaje={mis.error} />
           {mis.cargando && <Skeleton className="h-48 w-full rounded-xl" />}
           {solicitudes.map((s) => (

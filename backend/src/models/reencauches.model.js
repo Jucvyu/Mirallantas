@@ -71,7 +71,9 @@ const SELECT_LLANTA = `
   l.motivo_planta AS "motivoPlanta", l.pago_medio AS "pagoMedio", l.pago_fecha AS "pagoFecha",
   l.pago_comprobante AS "pagoComprobante", l.lista_en AS "listaEn",
   l.no_pagada_en AS "noPagadaEn", l.motivo_no_pagada AS "motivoNoPagada",
-  l.producto_id AS "productoId", lp.codigo AS "productoCodigo"`;
+  l.producto_id AS "productoId", lp.codigo AS "productoCodigo",
+  -- Fecha máxima de garantía que fijó el asesor al emitir la cotización (migración 0057)
+  to_char(l.garantia_hasta, 'YYYY-MM-DD') AS "garantiaHasta"`;
 
 const DESDE_LLANTA = `
   FROM reencauche_llanta l
@@ -112,7 +114,21 @@ async function llantasDe(ids, db = POOL) {
     `SELECT ${SELECT_LLANTA} ${DESDE_LLANTA} WHERE l.reencauche_id = ANY($1::int[]) ORDER BY l.posicion`,
     [ids],
   );
-  for (const llanta of rows) grupos.get(llanta.reencaucheId).push(llanta);
+  const historiales = await historialDe(rows.map((l) => l.id), db);
+  for (const llanta of rows) grupos.get(llanta.reencaucheId).push({ ...llanta, historial: historiales.get(llanta.id) ?? [] });
+  return grupos;
+}
+
+/** Cambios de estado de varias llantas (migración 0057) → Map llantaId → [{ estado, fecha }]. */
+async function historialDe(llantaIds, db = POOL) {
+  const grupos = new Map();
+  if (llantaIds.length === 0) return grupos;
+  const { rows } = await db.query(
+    `SELECT llanta_id AS "llantaId", estado, fecha FROM reencauche_llanta_historial
+      WHERE llanta_id = ANY($1::int[]) ORDER BY fecha, id`,
+    [llantaIds],
+  );
+  for (const h of rows) grupos.set(h.llantaId, [...(grupos.get(h.llantaId) ?? []), { estado: h.estado, fecha: h.fecha }]);
   return grupos;
 }
 
@@ -247,8 +263,8 @@ export async function reemplazarLlantas(db, { id: reencaucheId, numero }, llanta
     const apta = l.resultado === 'Apta';
     await db.query(
       `INSERT INTO reencauche_llanta (reencauche_id, posicion, identificador, medida, reencauches_previos, resultado,
-                                      motivo_no_apta, banda_id, precio_banda, mano_obra)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+                                      motivo_no_apta, banda_id, precio_banda, mano_obra, garantia_hasta)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         reencaucheId,
         i + 1,
@@ -260,6 +276,7 @@ export async function reemplazarLlantas(db, { id: reencaucheId, numero }, llanta
         apta ? l.bandaId : null,
         apta ? l.precioBanda : null,
         apta ? l.manoObra : null,
+        apta ? (l.garantiaHasta ?? null) : null,
       ],
     );
   }
@@ -277,7 +294,9 @@ export async function abrirOrdenes(db, reencaucheId) {
 // ---- Órdenes en la reencauchadora ----------------------------------------------
 
 const SELECT_ORDEN = `${SELECT_LLANTA}, r.numero AS reencauche, r.cliente_id AS "clienteId", cl.nombre_completo AS cliente,
-  cl.telefono AS "telefonoCliente", r.lugar, r.direccion, r.municipio, r.barrio, r.direccion_detalle AS "direccionDetalle"`;
+  cl.telefono AS "telefonoCliente", r.lugar, r.direccion, r.municipio, r.barrio, r.direccion_detalle AS "direccionDetalle",
+  -- Cuándo se aceptó la cotización (la fecha de la orden, para el reporte por fechas)
+  COALESCE(r.respondido_en, r.revisado_en, r.creado_en) AS "aceptadaEn"`;
 
 const DESDE_ORDEN = `${DESDE_LLANTA}
   JOIN reencauche r ON r.id = l.reencauche_id

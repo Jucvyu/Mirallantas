@@ -178,8 +178,19 @@ const llantaRevisada = z
     bandaId: idRelacion.optional(),
     precioBanda: pesosPositivos('El precio de la banda debe ser mayor que cero.').optional(),
     manoObra: pesosPositivos('La mano de obra debe ser mayor que cero.').optional(),
+    // Fecha máxima de garantía (AAAA-MM-DD). Vacía o null = la llanta no tiene garantía
+    garantiaHasta: z.preprocess(
+      (x) => (x === '' ? null : x),
+      z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Escribe la fecha de la garantía (AAAA-MM-DD).').nullable(),
+    ).optional(),
   })
   .superRefine((l, ctx) => {
+    if (l.resultado === 'Apta' && l.garantiaHasta && l.garantiaHasta <= hoyNegocio()) {
+      ctx.addIssue({ code: 'custom', path: ['garantiaHasta'], message: 'La garantía debe vencer después de hoy.' });
+    }
+    if (l.resultado === 'Apta' && l.garantiaHasta && l.garantiaHasta > `${Number(hoyNegocio().slice(0, 4)) + 5}${hoyNegocio().slice(4)}`) {
+      ctx.addIssue({ code: 'custom', path: ['garantiaHasta'], message: 'La garantía no puede pasar de 5 años.' });
+    }
     if (l.resultado === 'No apta' && !l.motivoNoApta) {
       ctx.addIssue({ code: 'custom', path: ['motivoNoApta'], message: 'Escribe por qué la llanta no es apta.' });
     }

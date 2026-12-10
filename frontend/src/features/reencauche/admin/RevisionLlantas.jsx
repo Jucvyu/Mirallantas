@@ -8,6 +8,14 @@ import { formatCOP, parseCOP } from '../../../utils/formato';
 
 const miles = (n) => (n ? Number(n).toLocaleString('es-CO') : '');
 
+/** Fecha local AAAA-MM-DD, `meses` después de hoy (por defecto la garantía es de 6 meses). */
+function enMeses(meses) {
+  const d = new Date();
+  d.setMonth(d.getMonth() + meses);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+const GARANTIA_POR_DEFECTO_MESES = 6;
+
 /** Llantas del formulario: las ya revisadas, o tantas vacías como pidió el cliente de cada banda. */
 function filasIniciales(solicitud, bandas) {
   if (solicitud.llantas.length) {
@@ -19,6 +27,8 @@ function filasIniciales(solicitud, bandas) {
       bandaId: l.bandaId ?? '',
       precioBanda: miles(l.precioBanda),
       manoObra: miles(l.manoObra),
+      conGarantia: Boolean(l.garantiaHasta),
+      garantiaHasta: l.garantiaHasta ?? enMeses(GARANTIA_POR_DEFECTO_MESES),
     }));
   }
   // Tantas llantas como pidió de cada banda, con su medida y la banda propuesta
@@ -32,6 +42,9 @@ function filasIniciales(solicitud, bandas) {
       bandaId: pedida?.activo ? pedida.id : '',
       precioBanda: pedida?.activo ? miles(pedida.precioValor) : '',
       manoObra: '',
+      // Por defecto tiene garantía de 6 meses; el asesor la quita o cambia la fecha
+      conGarantia: true,
+      garantiaHasta: enMeses(GARANTIA_POR_DEFECTO_MESES),
     }));
   });
 }
@@ -44,6 +57,9 @@ function erroresDe(f) {
     if (!f.bandaId) e.bandaId = 'Elige la banda';
     if (!parseCOP(f.precioBanda)) e.precioBanda = 'Escribe el precio';
     if (!parseCOP(f.manoObra)) e.manoObra = 'Escribe la mano de obra';
+    if (f.conGarantia && !f.garantiaHasta) e.garantiaHasta = 'Escribe hasta cuándo va la garantía';
+    else if (f.conGarantia && f.garantiaHasta <= enMeses(0)) e.garantiaHasta = 'La garantía debe vencer después de hoy';
+    else if (f.conGarantia && f.garantiaHasta > enMeses(60)) e.garantiaHasta = 'La garantía no puede pasar de 5 años';
   }
   return e;
 }
@@ -236,6 +252,39 @@ export default function RevisionLlantas({ solicitud, bandas, onEmitir, onCancela
                   <Campo etiqueta="Mano de obra" error={err.manoObra}>
                     <Dinero valor={f.manoObra} error={err.manoObra} onCambio={(v) => cambiar(i, { manoObra: v })} />
                   </Campo>
+                  {/* Garantía: si la tiene, la fecha máxima (por defecto 6 meses) */}
+                  <div className="sm:col-span-2 md:col-span-4 xl:col-span-2">
+                    <div className="flex flex-wrap items-end gap-3">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={f.conGarantia}
+                        onClick={() => cambiar(i, { conGarantia: !f.conGarantia, garantiaHasta: f.garantiaHasta || enMeses(GARANTIA_POR_DEFECTO_MESES) })}
+                        className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors ${
+                          f.conGarantia
+                            ? 'border-emerald-400/60 bg-emerald-500/5 text-emerald-700 dark:text-emerald-400'
+                            : 'border-slate-200 text-slate-500 dark:border-white/10 dark:text-slate-400'
+                        }`}
+                      >
+                        <span className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${f.conGarantia ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-white/20'}`}>
+                          <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${f.conGarantia ? 'translate-x-[1.15rem]' : 'translate-x-[0.15rem]'}`} />
+                        </span>
+                        {f.conGarantia ? 'Tiene garantía' : 'Sin garantía'}
+                      </button>
+                      {f.conGarantia && (
+                        <Campo etiqueta="Garantía hasta" error={err.garantiaHasta} className="min-w-[11rem] flex-1">
+                          <input
+                            type="date"
+                            value={f.garantiaHasta}
+                            min={enMeses(0)}
+                            max={enMeses(60)}
+                            onChange={(e) => cambiar(i, { garantiaHasta: e.target.value })}
+                            className={`${INPUT} ${err.garantiaHasta ? BORDER_ERR : BORDER_OK}`}
+                          />
+                        </Campo>
+                      )}
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <Campo etiqueta="Por qué no sirve" error={err.motivoNoApta} className="mt-3">
